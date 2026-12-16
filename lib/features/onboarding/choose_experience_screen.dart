@@ -12,9 +12,8 @@ class ChooseExperienceScreen extends StatelessWidget {
   const ChooseExperienceScreen({super.key});
 
   void _continueToAuth(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const SignInScreen()));
   }
 
   @override
@@ -24,13 +23,15 @@ class ChooseExperienceScreen extends StatelessWidget {
     final settings = context.settings;
 
     final List<
-        ({
-          ExperienceLevel level,
-          String title,
-          String desc,
-          ChessPieceType piece,
-          int meter,
-        })> options = [
+      ({
+        ExperienceLevel level,
+        String title,
+        String desc,
+        ChessPieceType piece,
+        int meter,
+      })
+    >
+    options = [
       (
         level: ExperienceLevel.beginner,
         title: s.beginner,
@@ -117,7 +118,8 @@ class ChooseExperienceScreen extends StatelessWidget {
                                 const SizedBox(width: 14),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Row(
                                         children: [
@@ -173,9 +175,7 @@ class ChooseExperienceScreen extends StatelessWidget {
                       children: [
                         const ThreeSquareMark(squareSize: 6),
                         const SizedBox(width: 16),
-                        Expanded(
-                          child: Container(height: 1, color: p.border),
-                        ),
+                        Expanded(child: Container(height: 1, color: p.border)),
                         const SizedBox(width: 16),
                         InkWell(
                           onTap: () => _continueToAuth(context),

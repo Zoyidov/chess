@@ -1,11 +1,11 @@
 {
-    "name": "chess",
-    "short_name": "chess",
+    "name": "JS Chess",
+    "short_name": "JS Chess",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "Chess.",
+    "background_color": "#0E1118",
+    "theme_color": "#0E1118",
+    "description": "JS Chess: play chess online, with friends or against AI.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

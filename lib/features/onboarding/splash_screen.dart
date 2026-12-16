@@ -158,11 +158,7 @@ class SplashScreen extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 14),
-                        Container(
-                          width: 44,
-                          height: 1,
-                          color: Colors.white38,
-                        ),
+                        Container(width: 44, height: 1, color: Colors.white38),
                         const SizedBox(height: 36),
                         const ThreeSquareMark(
                           color: AppColors.pureWhite,

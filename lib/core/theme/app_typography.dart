@@ -45,7 +45,9 @@ abstract final class AppTypography {
       letterSpacing: letterSpacing,
       fontWeight: fontWeight,
       fontVariations: <FontVariation>[FontVariation.weight(weight)],
-      fontFeatures: tabular ? const <FontFeature>[FontFeature.tabularFigures()] : null,
+      fontFeatures: tabular
+          ? const <FontFeature>[FontFeature.tabularFigures()]
+          : null,
       color: color,
     );
   }

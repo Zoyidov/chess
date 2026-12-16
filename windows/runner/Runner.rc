@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.chess.uz" "\0"
-            VALUE "FileDescription", "chess" "\0"
+            VALUE "CompanyName", "com.zoyidov" "\0"
+            VALUE "FileDescription", "JS Chess" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "chess" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.chess.uz. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Zoyidov. All rights reserved." "\0"
             VALUE "OriginalFilename", "chess.exe" "\0"
-            VALUE "ProductName", "chess" "\0"
+            VALUE "ProductName", "JS Chess" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

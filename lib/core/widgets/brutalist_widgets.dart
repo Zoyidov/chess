@@ -7,11 +7,7 @@ import '../theme/app_typography.dart';
 
 /// Signature 3-square pixel ornament seen on Splash, Choose Experience, and Auth footers.
 class ThreeSquareMark extends StatelessWidget {
-  const ThreeSquareMark({
-    super.key,
-    this.color,
-    this.squareSize = 7,
-  });
+  const ThreeSquareMark({super.key, this.color, this.squareSize = 7});
 
   final Color? color;
   final double squareSize;
@@ -47,11 +43,7 @@ class ThreeSquareMark extends StatelessWidget {
 
 /// 3x3 dotted square grid icon used across almost every header in the Dribbble design.
 class BrutalistGridIcon extends StatelessWidget {
-  const BrutalistGridIcon({
-    super.key,
-    this.color,
-    this.size = 18,
-  });
+  const BrutalistGridIcon({super.key, this.color, this.size = 18});
 
   final Color? color;
   final double size;
@@ -186,7 +178,9 @@ void showQuickSystemMenu(BuildContext context) {
             child: Container(
               decoration: BoxDecoration(
                 color: p.surface,
-                border: Border(top: BorderSide(color: p.strongBorder, width: 1.5)),
+                border: Border(
+                  top: BorderSide(color: p.strongBorder, width: 1.5),
+                ),
               ),
               padding: const EdgeInsets.all(20),
               child: Column(
@@ -235,7 +229,9 @@ void showQuickSystemMenu(BuildContext context) {
                                 style: AppTypography.body(
                                   size: 12,
                                   weight: 600,
-                                  color: active ? p.invertedText : p.textPrimary,
+                                  color: active
+                                      ? p.invertedText
+                                      : p.textPrimary,
                                 ),
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -247,7 +243,10 @@ void showQuickSystemMenu(BuildContext context) {
                   ),
                   const SizedBox(height: 16),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
                     decoration: BoxDecoration(
                       border: Border.all(color: p.border, width: 1),
                     ),
@@ -336,11 +335,7 @@ class BrutalistTopBar extends StatelessWidget {
                     onTap: onBack ?? () => Navigator.of(context).maybePop(),
                     child: Padding(
                       padding: const EdgeInsets.all(4),
-                      child: Icon(
-                        Icons.chevron_left,
-                        size: 26,
-                        color: fg,
-                      ),
+                      child: Icon(Icons.chevron_left, size: 26, color: fg),
                     ),
                   )
                 else
@@ -349,7 +344,9 @@ class BrutalistTopBar extends StatelessWidget {
                   Expanded(
                     child: Text(
                       title!,
-                      textAlign: leftWidget != null ? TextAlign.left : TextAlign.center,
+                      textAlign: leftWidget != null
+                          ? TextAlign.left
+                          : TextAlign.center,
                       style: AppTypography.body(
                         size: 13,
                         weight: 600,
@@ -443,8 +440,8 @@ class BrutalistButton extends StatelessWidget {
                   textAlign: leadingWidget != null
                       ? TextAlign.left
                       : (showArrow || trailingIcon != null
-                          ? TextAlign.center
-                          : TextAlign.center),
+                            ? TextAlign.center
+                            : TextAlign.center),
                   style: AppTypography.body(
                     size: 12,
                     weight: 600,
@@ -488,8 +485,8 @@ class BrutalistCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final Color bg = backgroundColor ??
-        (inverted ? p.heroBackground : p.surface);
+    final Color bg =
+        backgroundColor ?? (inverted ? p.heroBackground : p.surface);
     final Color borderColor = inverted
         ? (p.isDark ? AppColors.darkBorder : p.heroBackground)
         : (strongBorder ? p.strongBorder : p.border);

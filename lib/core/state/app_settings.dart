@@ -1,6 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../localization/app_strings.dart';
+import '../online/online_models.dart';
 import '../theme/app_colors.dart';
 
 /// Board theme choices shown in Settings and used on all chessboards.
@@ -11,37 +15,30 @@ enum BoardThemeType {
   green;
 
   (Color light, Color dark) get colors => switch (this) {
-        BoardThemeType.classic => (
-            AppColors.classicLightSquare,
-            AppColors.classicDarkSquare,
-          ),
-        BoardThemeType.wood => (
-            AppColors.woodLightSquare,
-            AppColors.woodDarkSquare,
-          ),
-        BoardThemeType.blue => (
-            AppColors.slateLightSquare,
-            AppColors.slateDarkSquare,
-          ),
-        BoardThemeType.green => (
-            AppColors.tournamentLightSquare,
-            AppColors.tournamentDarkSquare,
-          ),
-      };
+    BoardThemeType.classic => (
+      AppColors.classicLightSquare,
+      AppColors.classicDarkSquare,
+    ),
+    BoardThemeType.wood => (
+      AppColors.woodLightSquare,
+      AppColors.woodDarkSquare,
+    ),
+    BoardThemeType.blue => (
+      AppColors.slateLightSquare,
+      AppColors.slateDarkSquare,
+    ),
+    BoardThemeType.green => (
+      AppColors.tournamentLightSquare,
+      AppColors.tournamentDarkSquare,
+    ),
+  };
 }
 
 enum ExperienceLevel { beginner, intermediate, professional }
 
 enum GameModeType { online, friend, ai, localPassPlay }
 
-enum AiDifficultyLevel {
-  beginner,
-  easy,
-  medium,
-  hard,
-  expert,
-  grandmaster,
-}
+enum AiDifficultyLevel { beginner, easy, medium, hard, expert, grandmaster }
 
 /// Global reactive state for locale, theme mode, board theme, and preferences.
 class AppSettingsController extends ChangeNotifier {
@@ -55,6 +52,17 @@ class AppSettingsController extends ChangeNotifier {
   bool _backgroundMusic = true;
   bool _vibration = true;
   int _mainTabIndex = 0;
+  int _puzzleRating = 1201;
+  int _puzzlesSolved = 0;
+  int _puzzleIndex = 0;
+  // Puzzle statistics kept on this device only.
+  int _puzzleMoves = 0;
+  int _puzzleMistakes = 0;
+  int _puzzleSeconds = 0;
+  int _puzzleTimed = 0;
+  final Set<String> _puzzleDays = <String>{};
+  final Set<String> _completedLessons = <String>{};
+  int _lessonXp = 0;
 
   AppLocale get locale => _locale;
   ThemeMode get themeMode => _themeMode;
@@ -67,6 +75,21 @@ class AppSettingsController extends ChangeNotifier {
   bool get backgroundMusic => _backgroundMusic;
   bool get vibration => _vibration;
   int get mainTabIndex => _mainTabIndex;
+  int get puzzleRating => _puzzleRating;
+  int get puzzlesSolved => _puzzlesSolved;
+
+  /// Index of the next puzzle to play in the built-in puzzle set.
+  int get puzzleIndex => _puzzleIndex;
+
+  /// Ids of finished lessons.
+  Set<String> get completedLessons =>
+      Set<String>.unmodifiable(_completedLessons);
+  bool isLessonDone(String id) => _completedLessons.contains(id);
+
+  /// XP earned in the academy. Every [xpPerLevel] XP is one level.
+  int get lessonXp => _lessonXp;
+  static const int xpPerLevel = 100;
+  int get academyLevel => 1 + _lessonXp ~/ xpPerLevel;
 
   void setLocale(AppLocale locale) {
     if (_locale == locale) return;
@@ -124,6 +147,208 @@ class AppSettingsController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Records a solved puzzle and, when given, how it went.
+  void recordPuzzleSolved(
+    int ratingGain, {
+    Duration? time,
+    int moves = 0,
+    int mistakes = 0,
+    DateTime? at,
+  }) {
+    _puzzleRating += ratingGain;
+    _puzzlesSolved++;
+    _puzzleMoves += moves;
+    _puzzleMistakes += mistakes;
+    if (time != null) {
+      _puzzleSeconds += time.inSeconds;
+      _puzzleTimed++;
+    }
+    _puzzleDays.add(_dayKey(at ?? DateTime.now()));
+    notifyListeners();
+  }
+
+  static String _dayKey(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-'
+      '${d.day.toString().padLeft(2, '0')}';
+
+  /// Share of correct moves in solved puzzles, or null before the first one.
+  int? get puzzleAccuracy {
+    final int all = _puzzleMoves + _puzzleMistakes;
+    return all == 0 ? null : (_puzzleMoves * 100 / all).round();
+  }
+
+  /// Average time to solve a puzzle, or null before the first one.
+  Duration? get puzzleAverageTime => _puzzleTimed == 0
+      ? null
+      : Duration(seconds: (_puzzleSeconds / _puzzleTimed).round());
+
+  /// Whether a puzzle was solved on [day].
+  bool solvedPuzzleOn(DateTime day) => _puzzleDays.contains(_dayKey(day));
+
+  /// Days in a row with a solved puzzle, counting today or yesterday.
+  int puzzleDayStreak(DateTime now) {
+    DateTime d = DateTime(now.year, now.month, now.day);
+    if (!solvedPuzzleOn(d)) d = d.subtract(const Duration(days: 1));
+    int n = 0;
+    while (solvedPuzzleOn(d)) {
+      n++;
+      d = DateTime(d.year, d.month, d.day - 1);
+    }
+    return n;
+  }
+
+  /// Records a finished lesson. Replaying a lesson earns XP again, at half.
+  void completeLesson(String id, int xp) {
+    final bool first = _completedLessons.add(id);
+    _lessonXp += first ? xp : xp ~/ 2;
+    notifyListeners();
+  }
+
+  /// Lessons, XP and puzzle progress, for syncing with the account.
+  SyncedProgress get progress => SyncedProgress(
+    lessonXp: _lessonXp,
+    completedLessons: Set<String>.of(_completedLessons),
+    puzzleRating: _puzzleRating,
+    puzzlesSolved: _puzzlesSolved,
+    puzzleIndex: _puzzleIndex,
+  );
+
+  /// Replaces local progress with [p] (after merging with the account).
+  void applyProgress(SyncedProgress p) {
+    if (p == progress) return;
+    _lessonXp = p.lessonXp;
+    _completedLessons
+      ..clear()
+      ..addAll(p.completedLessons);
+    _puzzleRating = p.puzzleRating;
+    _puzzlesSolved = p.puzzlesSolved;
+    _puzzleIndex = p.puzzleIndex;
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------- persistence
+
+  static const String _prefsKey = 'app_settings_v1';
+  SharedPreferences? _prefs;
+
+  /// Loads saved settings and saves every later change on this device.
+  Future<void> attachStorage(SharedPreferences prefs) async {
+    _prefs = prefs;
+    final String? raw = prefs.getString(_prefsKey);
+    if (raw != null) {
+      try {
+        _restore(jsonDecode(raw) as Map<String, dynamic>);
+      } catch (e) {
+        debugPrint('Saved settings unreadable: $e');
+      }
+    }
+    addListener(_save);
+    notifyListeners();
+  }
+
+  T _enum<T extends Enum>(List<T> values, Object? name, T fallback) =>
+      values.where((v) => v.name == name).firstOrNull ?? fallback;
+
+  void _restore(Map<String, dynamic> m) {
+    _locale = _enum(AppLocale.values, m['locale'], _locale);
+    _themeMode = _enum(ThemeMode.values, m['themeMode'], _themeMode);
+    _boardTheme = _enum(BoardThemeType.values, m['boardTheme'], _boardTheme);
+    _experienceLevel = _enum(
+      ExperienceLevel.values,
+      m['experience'],
+      _experienceLevel,
+    );
+    _aiDifficulty = _enum(
+      AiDifficultyLevel.values,
+      m['aiDifficulty'],
+      _aiDifficulty,
+    );
+    _soundEffects = (m['sound'] as bool?) ?? _soundEffects;
+    _backgroundMusic = (m['music'] as bool?) ?? _backgroundMusic;
+    _vibration = (m['vibration'] as bool?) ?? _vibration;
+    _onboarded = (m['onboarded'] as bool?) ?? _onboarded;
+    _notificationsEnabled =
+        (m['notifications'] as bool?) ?? _notificationsEnabled;
+    if (m['puzzleStats'] is Map) {
+      final Map<dynamic, dynamic> ps = m['puzzleStats'] as Map;
+      _puzzleMoves = (ps['moves'] as num?)?.toInt() ?? 0;
+      _puzzleMistakes = (ps['mistakes'] as num?)?.toInt() ?? 0;
+      _puzzleSeconds = (ps['seconds'] as num?)?.toInt() ?? 0;
+      _puzzleTimed = (ps['timed'] as num?)?.toInt() ?? 0;
+      _puzzleDays
+        ..clear()
+        ..addAll(
+          ((ps['days'] as List?) ?? const <Object>[]).whereType<String>(),
+        );
+    }
+    if (m['progress'] is Map) {
+      final SyncedProgress p = SyncedProgress.fromMap(
+        (m['progress'] as Map).cast<String, dynamic>(),
+      );
+      _lessonXp = p.lessonXp;
+      _completedLessons
+        ..clear()
+        ..addAll(p.completedLessons);
+      _puzzleRating = p.puzzleRating;
+      _puzzlesSolved = p.puzzlesSolved;
+      _puzzleIndex = p.puzzleIndex;
+    }
+  }
+
+  void _save() {
+    final SharedPreferences? prefs = _prefs;
+    if (prefs == null) return;
+    prefs.setString(
+      _prefsKey,
+      jsonEncode(<String, dynamic>{
+        'locale': _locale.name,
+        'themeMode': _themeMode.name,
+        'boardTheme': _boardTheme.name,
+        'experience': _experienceLevel.name,
+        'aiDifficulty': _aiDifficulty.name,
+        'sound': _soundEffects,
+        'music': _backgroundMusic,
+        'vibration': _vibration,
+        'onboarded': _onboarded,
+        'notifications': _notificationsEnabled,
+        'progress': progress.toMap(),
+        'puzzleStats': <String, dynamic>{
+          'moves': _puzzleMoves,
+          'mistakes': _puzzleMistakes,
+          'seconds': _puzzleSeconds,
+          'timed': _puzzleTimed,
+          'days': _puzzleDays.toList(),
+        },
+      }),
+    );
+  }
+
+  bool _onboarded = false;
+
+  /// The player went through the welcome screens once.
+  bool get onboarded => _onboarded;
+
+  void setOnboarded(bool value) {
+    if (_onboarded == value) return;
+    _onboarded = value;
+    notifyListeners();
+  }
+
+  bool _notificationsEnabled = true;
+  bool get notificationsEnabled => _notificationsEnabled;
+
+  void setNotificationsEnabled(bool value) {
+    if (_notificationsEnabled == value) return;
+    _notificationsEnabled = value;
+    notifyListeners();
+  }
+
+  void setPuzzleIndex(int index) {
+    if (_puzzleIndex == index) return;
+    _puzzleIndex = index;
+    notifyListeners();
+  }
+
   void setMainTabIndex(int index) {
     if (_mainTabIndex == index) return;
     _mainTabIndex = index;
@@ -140,8 +365,8 @@ class AppSettingsScope extends InheritedNotifier<AppSettingsController> {
   }) : super(notifier: controller);
 
   static AppSettingsController of(BuildContext context) {
-    final AppSettingsScope? scope =
-        context.dependOnInheritedWidgetOfExactType<AppSettingsScope>();
+    final AppSettingsScope? scope = context
+        .dependOnInheritedWidgetOfExactType<AppSettingsScope>();
     assert(scope != null, 'AppSettingsScope not found in widget tree');
     return scope!.notifier!;
   }

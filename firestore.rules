@@ -1,0 +1,489 @@
+rules_version = '2';
+
+// Security rules for online play. The app writes the same updates that
+// lib/core/online/online_game_logic.dart builds; these rules check each one,
+// so a modified client can't move for the opponent, rewrite earlier moves,
+// add time to its clock or give itself rating points.
+//
+// Limits (no server code checks these): the rules don't know chess, so
+// they can't tell whether a move or a claimed checkmate is legal. Each
+// client replays the moves and stops on an illegal one.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ------------------------------------------------------------ helpers
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isUser(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function nameOk(n) {
+      return n is string && n.size() > 0 && n.size() <= 24;
+    }
+
+    function optString(v) {
+      return v == null || v is string;
+    }
+
+    // ----------------------------------------------------------- profiles
+
+    match /users/{uid} {
+      allow read: if signedIn();
+
+      allow create: if isUser(uid)
+        && request.resource.data.keys().hasOnly([
+          'displayName', 'displayNameLower', 'rating', 'gamesPlayed',
+          'wins', 'losses', 'draws', 'friendCode', 'photoUrl', 'lastSeen',
+          'createdAt', 'lastRatedGame'])
+        && nameOk(request.resource.data.displayName)
+        && request.resource.data.displayNameLower
+             == request.resource.data.displayName.lower()
+        && request.resource.data.rating == 1200
+        && request.resource.data.gamesPlayed == 0
+        && request.resource.data.wins == 0
+        && request.resource.data.losses == 0
+        && request.resource.data.draws == 0
+        && optString(request.resource.data.photoUrl)
+        && request.resource.data.lastSeen == request.time
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.lastRatedGame == null
+        && friendCodeIsMine(request.resource.data.friendCode, uid);
+
+      allow update: if isUser(uid)
+        && (profileEdit() || presence() || ratingFromGame(uid));
+
+      allow delete: if isUser(uid);
+
+      function profileEdit() {
+        return request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['displayName', 'displayNameLower', 'photoUrl'])
+          && nameOk(request.resource.data.displayName)
+          && request.resource.data.displayNameLower
+               == request.resource.data.displayName.lower()
+          && optString(request.resource.data.photoUrl);
+      }
+
+      function presence() {
+        return request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['lastSeen'])
+          && request.resource.data.lastSeen == request.time;
+      }
+
+      // Rating and stats change only together with the finished, rated
+      // game's ratingDone flag for this player, in the same transaction,
+      // and only by the amount fixed when the game was created.
+      function ratingFromGame(uid) {
+        let d = request.resource.data;
+        let o = resource.data;
+        let gid = d.lastRatedGame;
+        let before = get(/databases/$(database)/documents/games/$(gid)).data;
+        let after = getAfter(/databases/$(database)/documents/games/$(gid)).data;
+        let side = before.white == uid ? 'white' : 'black';
+        let outcome = before.winner == null ? 'draw'
+          : (before.winner == uid ? 'win' : 'loss');
+        return d.diff(o).affectedKeys().hasOnly([
+            'rating', 'gamesPlayed', 'wins', 'draws', 'losses',
+            'lastRatedGame'])
+          && gid is string
+          && uid in before.players
+          && before.status == 'finished'
+          && before.rated == true
+          && before.ratingDone[side] == false
+          && after.ratingDone[side] == true
+          && d.rating == o.rating + before.deltas[side][outcome]
+          && d.gamesPlayed == o.gamesPlayed + 1
+          && d.wins == o.wins + (outcome == 'win' ? 1 : 0)
+          && d.draws == o.draws + (outcome == 'draw' ? 1 : 0)
+          && d.losses == o.losses + (outcome == 'loss' ? 1 : 0);
+      }
+
+      // Lessons, XP and puzzle progress: private to the player.
+      match /private/{doc} {
+        allow read, write: if isUser(uid);
+      }
+
+      // Push notification tokens: the player's own devices.
+      match /devices/{token} {
+        allow read, delete: if isUser(uid);
+        allow create, update: if isUser(uid)
+          && request.resource.data.keys().hasOnly(['token', 'platform', 'locale', 'updatedAt'])
+          && request.resource.data.locale in ['uz', 'ru', 'en']
+          && request.resource.data.token == token
+          && request.resource.data.updatedAt == request.time;
+      }
+
+      // Friends list. A friendship is written by the player who accepts a
+      // request: their own entry and the requester's entry, in one batch.
+      match /friends/{fid} {
+        allow read: if isUser(uid);
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['name', 'since'])
+          && nameOk(request.resource.data.name)
+          && request.resource.data.since == request.time
+          && (
+            // My entry for someone whose request to me I'm accepting.
+            (isUser(uid) && requestExists(fid, uid))
+            // Their entry for me, when I accept their request.
+            || (isUser(fid) && requestExists(uid, fid))
+          );
+        allow delete: if isUser(uid) || isUser(fid);
+      }
+    }
+
+    function requestExists(from, to) {
+      return exists(/databases/$(database)/documents/friendRequests/$(from + '_' + to));
+    }
+
+    function friendCodeIsMine(code, uid) {
+      return code is string
+        && getAfter(/databases/$(database)/documents/friendCodes/$(code)).data.uid == uid;
+    }
+
+    // ------------------------------------------------------- friend codes
+
+    match /friendCodes/{code} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && code.matches('^[A-HJ-NP-Z2-9]{6}$')
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // ------------------------------------------------------ phone numbers
+    //
+    // Until SMS codes are on, a phone number signs in without a code: the
+    // device gets an anonymous account and reserves the number here, first
+    // come first served. Only the holder can read or free it, so nobody can
+    // look up who holds a number, and nobody can take a held one.
+
+    match /phones/{num} {
+      allow read: if signedIn()
+        && (resource == null || resource.data.uid == request.auth.uid);
+      allow create: if signedIn()
+        && request.auth.token.firebase.sign_in_provider == 'anonymous'
+        && num.matches('^998[1-9][0-9]{8}$')
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // ---------------------------------------------------- friend requests
+
+    match /friendRequests/{id} {
+      allow read: if signedIn()
+        && (resource.data.from == request.auth.uid
+            || resource.data.to == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'from', 'to', 'fromName', 'toName', 'createdAt'])
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to != request.auth.uid
+        && id == request.resource.data.from + '_' + request.resource.data.to
+        && nameOk(request.resource.data.fromName)
+        && nameOk(request.resource.data.toName)
+        && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.resource.data.to));
+      allow delete: if signedIn()
+        && (resource.data.from == request.auth.uid
+            || resource.data.to == request.auth.uid);
+    }
+
+    // --------------------------------------------------------- game codes
+
+    // A short code one player shares so a friend can join their game.
+    match /rooms/{code} {
+      allow read: if signedIn();
+      allow create: if newRoom(code);
+      // The owner reopens their code, or anyone takes over a code left
+      // for more than an hour.
+      allow update: if (newRoom(code)
+          && (resource.data.uid == request.auth.uid
+              || resource.data.createdAt < request.time - duration.value(1, 'h')))
+        || joinRoom(code);
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+
+      function newRoom(code) {
+        let d = request.resource.data;
+        return signedIn()
+          && code.matches('^[A-HJ-NP-Z2-9]{4}$')
+          && d.keys().hasOnly([
+            'uid', 'name', 'tcKey', 'baseMs', 'incMs', 'open', 'gameId',
+            'createdAt'])
+          && d.uid == request.auth.uid
+          && nameOk(d.name)
+          && d.tcKey is string
+          && d.baseMs is int && d.incMs is int
+          && d.open == true && d.gameId == null
+          && d.createdAt == request.time;
+      }
+
+      // Another player closes the room with the game they just made in it.
+      function joinRoom(code) {
+        let d = request.resource.data;
+        let g = getAfter(/databases/$(database)/documents/games/$(d.gameId)).data;
+        return signedIn()
+          && resource.data.uid != request.auth.uid
+          && d.diff(resource.data).affectedKeys().hasOnly(['open', 'gameId'])
+          && resource.data.open == true && resource.data.gameId == null
+          && d.open == false && d.gameId is string
+          && g.room == code
+          && g.createdBy == request.auth.uid
+          && resource.data.uid in g.players;
+      }
+    }
+
+    // -------------------------------------------------------- matchmaking
+
+    match /queue/{uid} {
+      allow read: if signedIn();
+      allow create, update: if isUser(uid)
+        && request.resource.data.keys().hasOnly([
+          'uid', 'name', 'rating', 'tcKey', 'open', 'gameId', 'heartbeat',
+          'createdAt'])
+        && request.resource.data.uid == uid
+        && request.resource.data.tcKey is string
+        && request.resource.data.open is bool
+        && request.resource.data.heartbeat == request.time;
+      allow delete: if isUser(uid);
+
+      // Another player takes this waiting player into a new game.
+      allow update: if signedIn() && !isUser(uid)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['open', 'gameId'])
+        && resource.data.open == true
+        && resource.data.gameId == null
+        && request.resource.data.open == false
+        && matchedGame(request.resource.data.gameId, uid);
+    }
+
+    function matchedGame(gid, waiting) {
+      let g = getAfter(/databases/$(database)/documents/games/$(gid)).data;
+      return gid is string
+        && g.status == 'active'
+        && g.createdBy == request.auth.uid
+        && waiting in g.players
+        && request.auth.uid in g.players;
+    }
+
+    // -------------------------------------------------------------- games
+
+    match /games/{gameId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.players;
+
+      allow create: if signedIn() && validNewGame(gameId);
+
+      allow update: if signedIn()
+        && request.auth.uid in resource.data.players
+        && gameUpdate(resource.data, request.resource.data, request.auth.uid,
+             request.resource.data.diff(resource.data).affectedKeys());
+
+      allow delete: if false;
+
+      // ---- creation
+
+      function validNewGame(gid) {
+        let d = request.resource.data;
+        let me = request.auth.uid;
+        let opp = d.white == me ? d.black : d.white;
+        let white = get(/databases/$(database)/documents/users/$(d.white)).data;
+        let black = get(/databases/$(database)/documents/users/$(d.black)).data;
+        return d.keys().hasOnly([
+            'white', 'black', 'players', 'whiteName', 'blackName',
+            'whiteRating', 'blackRating', 'baseMs', 'incMs', 'tcKey',
+            'status', 'createdBy', 'invitee', 'moves', 'whiteMs', 'blackMs',
+            'lastMoveAt', 'drawOffer', 'result', 'reason', 'winner', 'rated',
+            'deltas', 'ratingDone', 'createdAt', 'finishedAt', 'room'])
+          && d.createdBy == me
+          && (d.white == me || d.black == me)
+          && d.white != d.black
+          && d.players == [d.white, d.black]
+          && nameOk(d.whiteName) && nameOk(d.blackName)
+          && d.whiteRating == white.rating
+          && d.blackRating == black.rating
+          && d.baseMs is int && d.baseMs >= 60000 && d.baseMs <= 10800000
+          && d.incMs is int && d.incMs >= 0 && d.incMs <= 180000
+          && d.tcKey is string
+          && d.moves == []
+          && d.whiteMs == d.baseMs && d.blackMs == d.baseMs
+          && d.lastMoveAt == request.time
+          && d.createdAt == request.time
+          && d.drawOffer == null && d.result == null && d.reason == null
+          && d.winner == null && d.finishedAt == null
+          && d.rated is bool
+          && d.ratingDone == {'white': false, 'black': false}
+          && deltasOk(d.deltas.white, d.whiteRating, d.blackRating)
+          && deltasOk(d.deltas.black, d.blackRating, d.whiteRating)
+          && (
+            // Matchmaking: the opponent was waiting for this time control
+            // and is moved out of the queue in the same transaction.
+            (d.status == 'active' && d.invitee == null
+              && get(/databases/$(database)/documents/queue/$(opp)).data.open == true
+              && get(/databases/$(database)/documents/queue/$(opp)).data.tcKey == d.tcKey
+              && getAfter(/databases/$(database)/documents/queue/$(opp)).data.gameId == gid)
+            // Challenge to someone who has me on their friends list.
+            || (d.status == 'pending' && d.invitee == opp
+              && exists(/databases/$(database)/documents/users/$(opp)/friends/$(me)))
+            // Game code: I join the open room the opponent made, and close
+            // it with this game's id in the same transaction.
+            || (d.status == 'active' && d.invitee == null && d.rated == false
+              && d.room is string
+              && get(/databases/$(database)/documents/rooms/$(d.room)).data.uid == opp
+              && get(/databases/$(database)/documents/rooms/$(d.room)).data.open == true
+              && get(/databases/$(database)/documents/rooms/$(d.room)).data.tcKey == d.tcKey
+              && getAfter(/databases/$(database)/documents/rooms/$(d.room)).data.gameId == gid)
+          );
+      }
+
+      // Same Elo formula as lib/core/online/elo.dart (K = 32), with one
+      // point of slack for rounding differences.
+      function deltasOk(m, r, o) {
+        let e = 1.0 / (1.0 + math.pow(10.0, (o - r) / 400.0));
+        return m.keys().hasOnly(['win', 'draw', 'loss'])
+          && m.win is int && m.draw is int && m.loss is int
+          && math.abs(m.win - 32.0 * (1.0 - e)) <= 1.0
+          && math.abs(m.draw - 32.0 * (0.5 - e)) <= 1.0
+          && math.abs(m.loss - 32.0 * (0.0 - e)) <= 1.0;
+      }
+
+      // ---- updates
+      //
+      // Rules stop after 1000 evaluated expressions, so each update is
+      // routed by cheap checks to the one rule that can allow it.
+
+      function gameUpdate(o, d, me, keys) {
+        return !keys.hasAny([
+            'white', 'black', 'players', 'whiteName', 'blackName',
+            'whiteRating', 'blackRating', 'baseMs', 'incMs', 'tcKey',
+            'createdBy', 'invitee', 'rated', 'deltas', 'createdAt', 'room'])
+          && (o.status == 'active' ? activeUpdate(o, d, me, keys)
+            : o.status == 'pending' ? pendingUpdate(o, d, me, keys)
+            : o.status == 'finished' ? markRated(o, d, me, keys)
+            : false);
+      }
+
+      function activeUpdate(o, d, me, keys) {
+        let n = o.moves.size();
+        let whiteToMove = n % 2 == 0;
+        let toMove = whiteToMove ? o.white : o.black;
+        let field = whiteToMove ? 'whiteMs' : 'blackMs';
+        let opp = o.white == me ? o.black : o.white;
+        let elapsed = request.time.toMillis() - o.lastMoveAt.toMillis();
+        let c = {'me': me, 'opp': opp, 'n': n, 'toMove': toMove,
+                 'field': field, 'elapsed': elapsed};
+        return keys.hasAny(['moves'])
+            ? move(o, d, keys, c)
+          : keys.hasOnly(['drawOffer'])
+            ? drawOfferChange(o, d, me, opp)
+          : d.status == 'aborted'
+            // Before both sides have moved, either player may abort.
+            ? (n < 2 && aborts(d, keys))
+          : d.status == 'finished'
+            ? (keys.hasOnly(['status', 'result', 'winner', 'reason', 'drawOffer', 'finishedAt'])
+               && endWithoutMove(o, d, c))
+          : false;
+      }
+
+      function resultFor(o, winner) {
+        return winner == null ? '1/2-1/2' : (winner == o.white ? '1-0' : '0-1');
+      }
+
+      // The game ends now with [winner] (null: draw) for [reason].
+      function finishes(o, d, winner, reason) {
+        return d.status == 'finished'
+          && d.winner == winner
+          && d.reason == reason
+          && d.result == resultFor(o, winner)
+          && d.drawOffer == null
+          && d.finishedAt == request.time;
+      }
+
+      function aborts(d, keys) {
+        return keys.hasOnly(['status', 'drawOffer', 'finishedAt'])
+          && d.status == 'aborted'
+          && d.drawOffer == null
+          && d.finishedAt == request.time;
+      }
+
+      // The side to move adds exactly one move and its own clock reading.
+      function move(o, d, keys, c) {
+        let me = c.me;
+        let n = c.n;
+        let field = c.field;
+        let elapsed = c.elapsed;
+        let left = o[field] - elapsed;
+        let mayHave = (left > 0 ? left : 0) + o.incMs + 3000;
+        return me == c.toMove
+          && keys.hasOnly(['moves', field, 'lastMoveAt', 'drawOffer', 'status',
+                           'result', 'winner', 'reason', 'finishedAt'])
+          && d.moves is list
+          && d.moves.size() == n + 1
+          && (n == 0 || d.moves[0:n] == o.moves)
+          && d.moves[n] is string
+          && d.moves[n].matches('^[a-h][1-8][a-h][1-8][qrbn]?$')
+          && elapsed <= o[field] + 3000
+          && d[field] is int && d[field] >= 0 && d[field] <= mayHave
+          && d.lastMoveAt == request.time
+          && d.drawOffer == null
+          && (d.status == 'active'
+              ? (d.result == null && d.winner == null && d.reason == null)
+              : d.reason == 'checkmate' ? finishes(o, d, me, 'checkmate')
+              : d.reason in ['stalemate', 'fiftyMove', 'threefold', 'insufficient']
+                && finishes(o, d, null, d.reason));
+      }
+
+      function drawOfferChange(o, d, me, opp) {
+        return o.drawOffer == null
+          ? d.drawOffer == me
+          : (o.drawOffer == opp && d.drawOffer == null);
+      }
+
+      // Resigning, accepting a draw offer, or claiming the opponent's time.
+      function endWithoutMove(o, d, c) {
+        let opp = c.opp;
+        let toMove = c.toMove;
+        let other = toMove == o.white ? o.black : o.white;
+        return d.reason == 'resignation' ? finishes(o, d, opp, 'resignation')
+          : d.reason == 'agreement'
+            ? (o.drawOffer == opp && finishes(o, d, null, 'agreement'))
+          : d.reason == 'timeout'
+            ? (c.n >= 2 && c.elapsed > o[c.field]
+               && (finishes(o, d, other, 'timeout')
+                   // A draw when the winner has only a king left; the
+                   // player who ran out of time can't claim that.
+                   || (c.me != toMove && finishes(o, d, null, 'timeout'))))
+          : false;
+      }
+
+      function pendingUpdate(o, d, me, keys) {
+        return me == o.invitee
+          ? ((d.status == 'active'
+              && keys.hasOnly(['status', 'lastMoveAt'])
+              && d.lastMoveAt == request.time)
+            || (d.status == 'declined'
+              && keys.hasOnly(['status', 'finishedAt'])
+              && d.finishedAt == request.time))
+          // The sender takes the challenge back.
+          : (me == o.createdBy && aborts(d, keys));
+      }
+
+      // A player records that their rating was updated for this game; the
+      // users/{uid} rule checks the rating change in the same transaction.
+      function markRated(o, d, me, keys) {
+        let side = me == o.white ? 'white' : 'black';
+        let other = side == 'white' ? 'black' : 'white';
+        return o.rated == true
+          && keys.hasOnly(['ratingDone'])
+          && o.ratingDone[side] == false
+          && d.ratingDone[side] == true
+          && d.ratingDone[other] == o.ratingDone[other]
+          && getAfter(/databases/$(database)/documents/users/$(me)).data.lastRatedGame == gameId;
+      }
+    }
+  }
+}

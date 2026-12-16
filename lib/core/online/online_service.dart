@@ -1,0 +1,288 @@
+import 'package:flutter/widgets.dart';
+
+import '../chess/chess_game.dart';
+import 'online_models.dart';
+
+/// Raised for problems the player can fix, with a message key the UI
+/// translates (see [OnlineStrings.error]).
+class OnlineException implements Exception {
+  const OnlineException(this.code, [this.detail]);
+
+  /// e.g. `wrong-password`, `email-already-in-use`, `not-found`,
+  /// `network`, `unavailable`, `cancelled`.
+  final String code;
+  final String? detail;
+
+  @override
+  String toString() =>
+      'OnlineException($code${detail == null ? '' : ': $detail'})';
+}
+
+/// A phone sign-in waiting for the SMS code.
+abstract class PhoneVerification {
+  /// True when Android read the SMS by itself and the user is signed in.
+  bool get completed;
+
+  Future<void> confirm(String smsCode);
+}
+
+/// Everything the app does with the server: accounts, online games,
+/// friends, ratings and progress. [isAvailable] is false when Firebase is
+/// not set up, and the app then works offline (AI, local games, lessons).
+abstract class OnlineService extends ChangeNotifier {
+  bool get isAvailable;
+
+  /// The signed-in account, or null.
+  OnlineUser? get user;
+
+  /// Live public profile of [user].
+  PlayerProfile? get profile;
+
+  bool get isSignedIn => user != null;
+
+  /// Difference between the server clock and this device's clock.
+  Duration get serverTimeOffset;
+
+  DateTime serverNow() => DateTime.now().add(serverTimeOffset);
+
+  // ------------------------------------------------------------- accounts
+
+  Future<void> signInWithEmail(String email, String password);
+  Future<void> signUpWithEmail(String name, String email, String password);
+  Future<void> sendPasswordReset(String email);
+  Future<void> signInWithGoogle();
+  Future<void> signInWithApple();
+
+  /// Sends an SMS code to [phoneNumber] (international format, +998...).
+  Future<PhoneVerification> startPhoneSignIn(String phoneNumber);
+
+  /// Signs in with a phone number and no SMS code (see `kPhoneSmsCode`).
+  /// The number is reserved for this account, and the account stays on this
+  /// device: another device can't sign in with the same number. Throws
+  /// `phone-taken` when another account holds the number.
+  Future<void> signInWithPhoneNumber(String phoneNumber);
+
+  /// True for an account kept on this device only (a phone number with no
+  /// SMS check): signing out removes it for good and frees the number.
+  bool get signOutDeletesAccount => false;
+
+  /// This account may see the engine's best move in unrated games. Decided
+  /// from data the server keeps (the reserved or verified phone number),
+  /// not from anything the player can type.
+  bool get canSeeBestMove => false;
+
+  Future<void> signOut();
+  Future<void> updateDisplayName(String name);
+
+  /// Deletes the account and its public profile.
+  Future<void> deleteAccount();
+
+  // ------------------------------------------------------------- progress
+
+  Future<SyncedProgress?> loadProgress();
+  Future<void> saveProgress(SyncedProgress progress);
+
+  // ---------------------------------------------------------- matchmaking
+
+  /// Waits for an opponent with the same [tc]. Completes with the new
+  /// game's id, or null when [cancelMatchmaking] is called.
+  Future<String?> findMatch(TimeControl tc);
+  Future<void> cancelMatchmaking();
+
+  // ---------------------------------------------------------------- games
+
+  Stream<OnlineGameData?> watchGame(String gameId);
+
+  /// Active games and open challenges that involve the player.
+  Stream<List<OnlineGameData>> watchMyGames();
+
+  /// The player's last finished games, newest first.
+  Future<List<OnlineGameData>> recentGames({int limit = 30});
+
+  Future<void> sendMove(OnlineGameData game, String uci, {GameResult? result});
+  Future<void> resign(OnlineGameData game);
+  Future<void> offerDraw(OnlineGameData game);
+  Future<void> answerDraw(OnlineGameData game, bool accept);
+  Future<void> claimTimeout(OnlineGameData game);
+  Future<void> abort(OnlineGameData game);
+
+  /// Adds the result of a finished rated game to the player's rating
+  /// and stats. Safe to call more than once.
+  Future<void> applyRating(OnlineGameData game);
+
+  // -------------------------------------------------------------- friends
+
+  Stream<List<FriendInfo>> watchFriends();
+
+  /// Requests other players sent to this player.
+  Stream<List<FriendRequest>> watchFriendRequests();
+  Future<PlayerProfile?> findPlayerByCode(String code);
+  Future<PlayerProfile?> getProfile(String uid);
+  Future<void> sendFriendRequest(PlayerProfile to);
+  Future<void> answerFriendRequest(FriendRequest request, bool accept);
+  Future<void> removeFriend(String uid);
+
+  /// Sends a game challenge to a friend. Returns the game id.
+  Future<String> challenge(String friendUid, TimeControl tc, {bool rated});
+  Future<void> acceptChallenge(OnlineGameData game);
+  Future<void> declineChallenge(OnlineGameData game);
+
+  // ------------------------------------------------------- game codes
+
+  /// Opens a game that a friend joins by a short code. Returns the code.
+  Future<String> createRoom(TimeControl tc);
+
+  /// The game id once someone joins the room [code], else null.
+  Stream<String?> watchRoom(String code);
+
+  /// Joins the friend's game with [code]. Returns the game id. Throws
+  /// `not-found`, `self` or `room-closed`.
+  Future<String> joinRoom(String code);
+
+  /// Takes the room [code] down.
+  Future<void> closeRoom(String code);
+
+  // ---------------------------------------------------------- leaderboard
+
+  Future<List<PlayerProfile>> leaderboard({int limit = 50});
+
+  // -------------------------------------------------------- notifications
+
+  /// Stores this device's push token so the server can notify the player.
+  Future<void> saveDeviceToken(String token, {String? locale});
+  Future<void> removeDeviceToken(String token);
+}
+
+/// A backend that does nothing: used when Firebase is not configured.
+class OfflineOnlineService extends OnlineService {
+  static Never _no() => throw const OnlineException('unavailable');
+
+  @override
+  bool get isAvailable => false;
+  @override
+  OnlineUser? get user => null;
+  @override
+  PlayerProfile? get profile => null;
+  @override
+  Duration get serverTimeOffset => Duration.zero;
+
+  @override
+  Future<void> signInWithEmail(String email, String password) async => _no();
+  @override
+  Future<void> signUpWithEmail(String n, String e, String p) async => _no();
+  @override
+  Future<void> sendPasswordReset(String email) async => _no();
+  @override
+  Future<void> signInWithGoogle() async => _no();
+  @override
+  Future<void> signInWithApple() async => _no();
+  @override
+  Future<PhoneVerification> startPhoneSignIn(String phone) async => _no();
+  @override
+  Future<void> signInWithPhoneNumber(String phone) async => _no();
+  @override
+  Future<void> signOut() async {}
+  @override
+  Future<void> updateDisplayName(String name) async => _no();
+  @override
+  Future<void> deleteAccount() async => _no();
+  @override
+  Future<SyncedProgress?> loadProgress() async => null;
+  @override
+  Future<void> saveProgress(SyncedProgress progress) async {}
+  @override
+  Future<String?> findMatch(TimeControl tc) async => _no();
+  @override
+  Future<void> cancelMatchmaking() async {}
+  @override
+  Stream<OnlineGameData?> watchGame(String gameId) => const Stream.empty();
+  @override
+  Stream<List<OnlineGameData>> watchMyGames() =>
+      Stream.value(const <OnlineGameData>[]);
+  @override
+  Future<List<OnlineGameData>> recentGames({int limit = 30}) async => const [];
+  @override
+  Future<void> sendMove(
+    OnlineGameData g,
+    String uci, {
+    GameResult? result,
+  }) async => _no();
+  @override
+  Future<void> resign(OnlineGameData game) async => _no();
+  @override
+  Future<void> offerDraw(OnlineGameData game) async => _no();
+  @override
+  Future<void> answerDraw(OnlineGameData game, bool accept) async => _no();
+  @override
+  Future<void> claimTimeout(OnlineGameData game) async => _no();
+  @override
+  Future<void> abort(OnlineGameData game) async => _no();
+  @override
+  Future<void> applyRating(OnlineGameData game) async {}
+  @override
+  Stream<List<FriendInfo>> watchFriends() => Stream.value(const []);
+  @override
+  Stream<List<FriendRequest>> watchFriendRequests() => Stream.value(const []);
+  @override
+  Future<PlayerProfile?> findPlayerByCode(String code) async => null;
+  @override
+  Future<PlayerProfile?> getProfile(String uid) async => null;
+  @override
+  Future<void> sendFriendRequest(PlayerProfile to) async => _no();
+  @override
+  Future<void> answerFriendRequest(FriendRequest r, bool accept) async => _no();
+  @override
+  Future<void> removeFriend(String uid) async => _no();
+  @override
+  Future<String> challenge(
+    String uid,
+    TimeControl tc, {
+    bool rated = false,
+  }) async => _no();
+  @override
+  Future<void> acceptChallenge(OnlineGameData game) async => _no();
+  @override
+  Future<void> declineChallenge(OnlineGameData game) async => _no();
+  @override
+  Future<String> createRoom(TimeControl tc) async => _no();
+  @override
+  Stream<String?> watchRoom(String code) => Stream<String?>.value(null);
+  @override
+  Future<String> joinRoom(String code) async => _no();
+  @override
+  Future<void> closeRoom(String code) async {}
+  @override
+  Future<List<PlayerProfile>> leaderboard({int limit = 50}) async => const [];
+  @override
+  Future<void> saveDeviceToken(String token, {String? locale}) async {}
+  @override
+  Future<void> removeDeviceToken(String token) async {}
+}
+
+/// Makes the [OnlineService] available to the widget tree.
+class OnlineScope extends InheritedNotifier<OnlineService> {
+  const OnlineScope({
+    super.key,
+    required OnlineService service,
+    required super.child,
+  }) : super(notifier: service);
+
+  static OnlineService of(BuildContext context) {
+    final OnlineScope? scope = context
+        .dependOnInheritedWidgetOfExactType<OnlineScope>();
+    return scope?.notifier ?? _offline;
+  }
+
+  /// Reads the service without rebuilding when it changes.
+  static OnlineService read(BuildContext context) {
+    final OnlineScope? scope = context
+        .getInheritedWidgetOfExactType<OnlineScope>();
+    return scope?.notifier ?? _offline;
+  }
+
+  static final OfflineOnlineService _offline = OfflineOnlineService();
+}
+
+extension OnlineBuildContext on BuildContext {
+  OnlineService get online => OnlineScope.of(this);
+}

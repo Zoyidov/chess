@@ -1,18 +1,32 @@
 import 'package:flutter/material.dart';
 
+import '../../core/chess/chess_engine.dart';
+import '../../core/chess/puzzles.dart';
+import '../../core/localization/online_strings.dart';
+import '../../core/localization/stats_strings.dart';
+import '../../core/online/online_models.dart';
+import '../../core/online/online_service.dart';
 import '../../core/state/app_settings.dart';
+import '../../core/stats/game_history.dart';
+import '../../core/stats/game_record.dart';
+import '../../core/stats/player_stats.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/brutalist_widgets.dart';
 import '../../core/widgets/chart_widgets.dart';
 import '../../core/widgets/chess_artwork.dart';
 import '../academy/academy_screens.dart';
+import '../auth/auth_screens.dart';
 import '../match/match_setup_screens.dart';
-import '../match/live_match_screens.dart';
 import '../puzzles/puzzle_screens.dart';
+import '../online/online_history_screen.dart';
+import '../online/online_lobby_screen.dart';
+import '../online/play_friend_screen.dart';
 import '../social/social_screens.dart';
+import '../stats/stats_widgets.dart';
 
-/// Slide 3 — Screen 7: Dashboard (`DASHBOARD`, `DAILY RATING`, `CURRENT RANK`, `TODAY'S CHALLENGE`).
+/// Slide 3 — Screen 7: Dashboard with the player's real rating, rank and
+/// today's puzzle.
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
 
@@ -21,6 +35,24 @@ class DashboardScreen extends StatelessWidget {
     final p = context.palette;
     final s = context.strings;
     final settings = context.settings;
+    final OnlineService online = context.online;
+    final PlayerStats stats = PlayerStats.of(context);
+    final DateTime now = DateTime.now();
+    final int? rating = stats.rating;
+    final int today = stats.ratingChangeSince(
+      DateTime(now.year, now.month, now.day),
+    );
+    final List<int> series = stats.ratingSeries(
+      since: now.subtract(const Duration(days: 30)),
+    );
+    final int puzzleIdx = dailyPuzzleIndex(now);
+    final ChessPuzzle puzzle = kPuzzles[puzzleIdx];
+
+    void openSignIn() => Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const SignInScreen(returnAfterSignIn: true),
+      ),
+    );
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -28,7 +60,6 @@ class DashboardScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Top bar: STRATEGIC CHESS + Bell + 3x3 Grid
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -56,13 +87,21 @@ class DashboardScreen extends StatelessWidget {
                         child: BrutalistGridIcon(),
                       ),
                     ),
+                    const SizedBox(width: 6),
+                    InkWell(
+                      key: const ValueKey('dashboard-profile'),
+                      onTap: () => settings.setMainTabIndex(4),
+                      child: PlayerAvatar(
+                        initials: online.profile?.initials ?? '?',
+                        size: 34,
+                      ),
+                    ),
                   ],
                 ),
               ],
             ),
             const SizedBox(height: 10),
 
-            // Title row + square Date card (`12 MAY MONDAY`)
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -80,7 +119,8 @@ class DashboardScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        s.goodMorningAlex,
+                        s.stats.greeting(now, online.profile?.displayName),
+                        key: const ValueKey('dashboard-greeting'),
                         style: AppTypography.body(
                           size: 13,
                           color: p.textSecondary,
@@ -90,7 +130,7 @@ class DashboardScreen extends StatelessWidget {
                   ),
                 ),
                 Container(
-                  width: 62,
+                  width: 72,
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   decoration: BoxDecoration(
                     color: p.surface,
@@ -99,7 +139,7 @@ class DashboardScreen extends StatelessWidget {
                   child: Column(
                     children: [
                       Text(
-                        '12',
+                        '${now.day}',
                         style: AppTypography.display(
                           size: 24,
                           height: 1.0,
@@ -107,18 +147,24 @@ class DashboardScreen extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        s.may,
+                        s.stats.monthShort(now),
                         style: AppTypography.body(
                           size: 9,
                           weight: 700,
                           color: p.textPrimary,
                         ),
                       ),
-                      Text(
-                        s.monday,
-                        style: AppTypography.body(
-                          size: 7.5,
-                          color: p.textSecondary,
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            s.stats.weekday(now),
+                            style: AppTypography.body(
+                              size: 7.5,
+                              color: p.textSecondary,
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -128,11 +174,18 @@ class DashboardScreen extends StatelessWidget {
             ),
             const SizedBox(height: 14),
 
-            // Hero Dark Card: DAILY RATING `1426 +18` + Sparkline + Sculpted Black King + `↗`
+            // Playing a friend is the first thing on the page.
+            _PlayCard(),
+            const SizedBox(height: 12),
+
+            // Rating card: the online rating, today's change and the last
+            // 30 days. Guests are asked to sign in.
             BrutalistCard(
               inverted: true,
               padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
-              onTap: () => settings.setMainTabIndex(2),
+              onTap: rating == null
+                  ? openSignIn
+                  : () => settings.setMainTabIndex(2),
               child: SizedBox(
                 height: 148,
                 child: Stack(
@@ -155,41 +208,69 @@ class DashboardScreen extends StatelessWidget {
                           textBaseline: TextBaseline.alphabetic,
                           children: [
                             Text(
-                              '1426',
+                              rating == null ? '—' : '$rating',
+                              key: const ValueKey('dashboard-rating'),
                               style: AppTypography.display(
                                 size: 46,
                                 height: 0.9,
                                 color: p.heroTextPrimary,
                               ),
                             ),
-                            const SizedBox(width: 6),
-                            Text(
-                              '+18',
-                              style: AppTypography.body(
-                                size: 13,
-                                weight: 700,
-                                color: p.positive,
+                            if (rating != null) ...[
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  '${today > 0 ? '+' : ''}$today ${s.stats.ratingToday}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.body(
+                                    size: 12,
+                                    weight: 700,
+                                    color: today > 0
+                                        ? p.positive
+                                        : today < 0
+                                        ? p.negative
+                                        : p.heroTextSecondary,
+                                  ),
+                                ),
                               ),
-                            ),
+                            ],
                           ],
                         ),
                         const SizedBox(height: 4),
-                        Text(
-                          s.yourRating,
-                          style: AppTypography.body(
-                            size: 10.5,
-                            color: p.heroTextSecondary,
+                        SizedBox(
+                          width: 190,
+                          child: Text(
+                            rating == null ? s.stats.noRatingYet : s.yourRating,
+                            maxLines: 2,
+                            style: AppTypography.body(
+                              size: 10.5,
+                              color: p.heroTextSecondary,
+                            ),
                           ),
                         ),
                         const Spacer(),
-                        SizedBox(
-                          width: 170,
-                          child: SparklineChart(
-                            values: const [1360, 1385, 1372, 1405, 1396, 1426],
-                            lineColor: p.heroTextPrimary,
-                            height: 30,
+                        if (series.length >= 2)
+                          SizedBox(
+                            width: 170,
+                            child: SparklineChart(
+                              values: <double>[
+                                for (final int v in series) v.toDouble(),
+                              ],
+                              lineColor: p.heroTextPrimary,
+                              height: 30,
+                            ),
+                          )
+                        else if (rating == null)
+                          Text(
+                            s.stats.signInForRating,
+                            style: AppTypography.body(
+                              size: 11,
+                              weight: 700,
+                              letterSpacing: 0.8,
+                              color: p.heroTextPrimary,
+                            ),
                           ),
-                        ),
                       ],
                     ),
                     const Positioned(
@@ -232,104 +313,13 @@ class DashboardScreen extends StatelessWidget {
             ),
             const SizedBox(height: 12),
 
-            // CURRENT RANK Card (`KNIGHT` + progress bar `1460 / 1600`)
-            BrutalistCard(
-              padding: const EdgeInsets.all(14),
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const LeaderboardScreen(),
-                  ),
-                );
-              },
-              child: Row(
-                children: [
-                  const SculptedChessPiece(
-                    type: ChessPieceType.knight,
-                    side: PieceSide.black,
-                    size: 58,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    s.currentRank,
-                                    style: AppTypography.body(
-                                      size: 10,
-                                      weight: 600,
-                                      letterSpacing: 0.8,
-                                      color: p.textSecondary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    s.knightRank,
-                                    style: AppTypography.display(
-                                      size: 28,
-                                      color: p.textPrimary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              width: 32,
-                              height: 32,
-                              color: p.invertedFill,
-                              alignment: Alignment.center,
-                              child: Icon(
-                                Icons.military_tech_outlined,
-                                size: 18,
-                                color: p.invertedText,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Container(
-                                height: 5,
-                                color: p.border,
-                                alignment: Alignment.centerLeft,
-                                child: FractionallySizedBox(
-                                  widthFactor: 1460 / 1600,
-                                  child: Container(color: p.invertedFill),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              '1460 / 1600',
-                              style: AppTypography.body(
-                                size: 10,
-                                weight: 600,
-                                tabular: true,
-                                color: p.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            if (rating != null)
+              _RankCard(rating: rating)
+            else
+              _RecordCard(stats: stats),
             const SizedBox(height: 12),
 
-            // TODAY'S CHALLENGE Card (`CHECKMATE IN 2 MOVES`)
+            // Today's puzzle, picked by date from the built-in set.
             BrutalistCard(
               padding: const EdgeInsets.all(14),
               child: Row(
@@ -349,7 +339,7 @@ class DashboardScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          s.mateIn2,
+                          s.stats.mateIn(puzzle.mateIn),
                           style: AppTypography.display(
                             size: 23,
                             color: p.textPrimary,
@@ -357,7 +347,10 @@ class DashboardScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          s.mateIn2Desc,
+                          s.stats.mateInDesc(
+                            puzzle.sideToMove == PieceSide.white,
+                            puzzle.rating,
+                          ),
                           style: AppTypography.body(
                             size: 11,
                             color: p.textSecondary,
@@ -365,12 +358,14 @@ class DashboardScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 12),
                         BrutalistButton(
+                          key: const ValueKey('daily-puzzle'),
                           label: s.startChallenge,
                           height: 40,
                           onPressed: () {
                             Navigator.of(context).push(
                               MaterialPageRoute<void>(
-                                builder: (_) => const ActivePuzzleScreen(),
+                                builder: (_) =>
+                                    ActivePuzzleScreen(puzzleIndex: puzzleIdx),
                               ),
                             );
                           },
@@ -382,13 +377,13 @@ class DashboardScreen extends StatelessWidget {
                   MiniChessBoard(
                     size: 98,
                     boardTheme: settings.boardTheme,
+                    board: ChessPosition.fromFen(puzzle.fen).board,
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 14),
 
-            // Quick Hub Shortcuts to Quick Actions & Highlights (Slides 3.8 & 3.9)
             Row(
               children: [
                 Expanded(
@@ -429,6 +424,260 @@ class DashboardScreen extends StatelessWidget {
   }
 }
 
+/// The quickest ways into a game: a friend by code, the AI, or online.
+class _PlayCard extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final o = context.strings.online;
+    void open(Widget screen) =>
+        Navigator.of(context)
+            .push(MaterialPageRoute<void>(builder: (_) => screen));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        BrutalistCard(
+          key: const ValueKey('dashboard-play-friend'),
+          strongBorder: true,
+          padding: const EdgeInsets.all(14),
+          onTap: () => open(const PlayFriendScreen()),
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                color: p.invertedFill,
+                alignment: Alignment.center,
+                child: Icon(Icons.people_alt, color: p.invertedText, size: 24),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      o.playFriendHome,
+                      style: AppTypography.display(
+                        size: 19,
+                        color: p.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      o.playFriendHomeDesc,
+                      style: AppTypography.body(
+                        size: 11,
+                        color: p.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.arrow_forward, size: 20, color: p.textPrimary),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: BrutalistButton(
+                key: const ValueKey('dashboard-play-ai'),
+                label: o.playAi,
+                outlined: true,
+                height: 42,
+                showArrow: false,
+                trailingIcon: Icons.smart_toy_outlined,
+                onPressed: () => open(const AiDifficultyScreen()),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: BrutalistButton(
+                key: const ValueKey('dashboard-play-online'),
+                label: o.playOnline,
+                outlined: true,
+                height: 42,
+                showArrow: false,
+                trailingIcon: Icons.language,
+                onPressed: () => open(const OnlineLobbyScreen()),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// The rank that goes with the online rating and the way to the next one.
+class _RankCard extends StatelessWidget {
+  const _RankCard({required this.rating});
+
+  final int rating;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final s = context.strings;
+    final int tier = rankTier(rating);
+    final int start = rankStart(rating);
+    final int? next = nextRankAt(rating);
+    final double progress = next == null
+        ? 1
+        : ((rating - start) / (next - start)).clamp(0.0, 1.0);
+    return BrutalistCard(
+      padding: const EdgeInsets.all(14),
+      onTap: () {
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const LeaderboardScreen()),
+        );
+      },
+      child: Row(
+        children: [
+          SculptedChessPiece(
+            type: rankPiece(tier),
+            side: PieceSide.black,
+            size: 58,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            s.currentRank,
+                            style: AppTypography.body(
+                              size: 10,
+                              weight: 600,
+                              letterSpacing: 0.8,
+                              color: p.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            s.stats.rankName(tier),
+                            key: const ValueKey('dashboard-rank'),
+                            style: AppTypography.display(
+                              size: 28,
+                              color: p.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      width: 32,
+                      height: 32,
+                      color: p.invertedFill,
+                      alignment: Alignment.center,
+                      child: Icon(
+                        Icons.military_tech_outlined,
+                        size: 18,
+                        color: p.invertedText,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        height: 5,
+                        color: p.border,
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: progress,
+                          child: Container(color: p.invertedFill),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      next == null ? s.stats.maxRank : '$rating / $next',
+                      style: AppTypography.body(
+                        size: 10,
+                        weight: 600,
+                        tabular: true,
+                        color: p.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Wins, draws and losses on this device, for players without an account.
+class _RecordCard extends StatelessWidget {
+  const _RecordCard({required this.stats});
+
+  final PlayerStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final s = context.strings;
+    Widget cell(String label, int value) => Expanded(
+      child: Column(
+        children: [
+          Text(
+            '$value',
+            style: AppTypography.display(size: 26, color: p.textPrimary),
+          ),
+          Text(
+            label,
+            style: AppTypography.body(size: 9.5, color: p.textSecondary),
+          ),
+        ],
+      ),
+    );
+    return BrutalistCard(
+      key: const ValueKey('dashboard-record'),
+      padding: const EdgeInsets.all(14),
+      onTap: () => context.settings.setMainTabIndex(2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            s.gamesPlayed.toUpperCase(),
+            style: AppTypography.body(
+              size: 10,
+              weight: 600,
+              letterSpacing: 0.8,
+              color: p.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              cell(s.gamesCaps, stats.gamesPlayed),
+              cell(s.winsTab, stats.wins),
+              cell(s.drawsTab, stats.draws),
+              cell(s.lossesTab, stats.losses),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Slide 3 — Screen 8: Quick Actions (`PLAY ONLINE`, `PLAY AI`, `DAILY PUZZLE`, `LEARN`, Motivation Banner).
 class QuickActionsScreen extends StatelessWidget {
   const QuickActionsScreen({super.key});
@@ -439,7 +688,7 @@ class QuickActionsScreen extends StatelessWidget {
     final s = context.strings;
 
     final List<({IconData icon, String title, String desc, VoidCallback onTap})>
-        actions = [
+    actions = [
       (
         icon: Icons.language,
         title: s.playOnline,
@@ -479,10 +728,7 @@ class QuickActionsScreen extends StatelessWidget {
       body: SafeArea(
         child: Column(
           children: [
-            BrutalistTopBar(
-              title: s.quickActionsTitle,
-              showBack: true,
-            ),
+            BrutalistTopBar(title: s.quickActionsTitle, showBack: true),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(18, 16, 18, 20),
@@ -617,7 +863,8 @@ class QuickActionsScreen extends StatelessWidget {
   }
 }
 
-/// Slide 3 — Screen 9: Highlights (`FEATURED TOURNAMENT`, `RECENT GAMES`, `CONTINUE LAST MATCH`).
+/// Slide 3 — Screen 9: online games in progress and the latest finished
+/// games.
 class HighlightsScreen extends StatelessWidget {
   const HighlightsScreen({super.key});
 
@@ -625,34 +872,44 @@ class HighlightsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = context.strings;
+    final GameHistory history = context.history;
+    final String? uid = history.uid;
+    final List<GameRecord> recent = history.games.take(5).toList();
+    final List<OnlineGameData> active = uid == null
+        ? const <OnlineGameData>[]
+        : history.activeOnline
+              .where((g) => g.isActive && g.sideOf(uid) != null)
+              .toList();
 
-    final List<({String name, String elo, String result, Color resultColor, String time, String init})>
-        recent = [
-      (
-        name: 'Daniel Kim',
-        elo: '1450',
-        result: s.win,
-        resultColor: p.positive,
-        time: '2 min ago',
-        init: 'DK',
+    Widget header(String text, {VoidCallback? onMore}) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            text,
+            style: AppTypography.body(
+              size: 11,
+              weight: 700,
+              letterSpacing: 1.0,
+              color: p.textPrimary,
+            ),
+          ),
+          if (onMore != null)
+            InkWell(
+              onTap: onMore,
+              child: Text(
+                s.viewAll,
+                style: AppTypography.body(
+                  size: 10,
+                  weight: 600,
+                  color: p.textSecondary,
+                ),
+              ),
+            ),
+        ],
       ),
-      (
-        name: 'Lucas Smith',
-        elo: '1380',
-        result: s.loss,
-        resultColor: p.negative,
-        time: '1 day ago',
-        init: 'LS',
-      ),
-      (
-        name: 'Arjun Patel',
-        elo: '1422',
-        result: s.draw,
-        resultColor: p.textSecondary,
-        time: '2 days ago',
-        init: 'AP',
-      ),
-    ];
+    );
 
     return Scaffold(
       backgroundColor: p.background,
@@ -661,331 +918,41 @@ class HighlightsScreen extends StatelessWidget {
           children: [
             BrutalistTopBar(title: s.highlightsTitle, showBack: true),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(18, 16, 18, 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+              child: RefreshIndicator(
+                onRefresh: history.refreshOnline,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 20),
                   children: [
-                    // FEATURED TOURNAMENT Card
-                    BrutalistCard(
-                      padding: const EdgeInsets.all(14),
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                flex: 3,
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      s.featuredTournament,
-                                      style: AppTypography.body(
-                                        size: 9.5,
-                                        weight: 600,
-                                        letterSpacing: 0.8,
-                                        color: p.textSecondary,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      s.globalChampionship,
-                                      style: AppTypography.display(
-                                        size: 26,
-                                        height: 0.96,
-                                        color: p.textPrimary,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                s.prizePool,
-                                                style: AppTypography.body(
-                                                  size: 9,
-                                                  color: p.textSecondary,
-                                                ),
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                              Text(
-                                                '\$25,000',
-                                                style: AppTypography.body(
-                                                  size: 13,
-                                                  weight: 700,
-                                                  tabular: true,
-                                                  color: p.textPrimary,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        const SizedBox(width: 10),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                s.players,
-                                                style: AppTypography.body(
-                                                  size: 9,
-                                                  color: p.textSecondary,
-                                                ),
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                              Text(
-                                                '1,248',
-                                                style: AppTypography.body(
-                                                  size: 13,
-                                                  weight: 700,
-                                                  tabular: true,
-                                                  color: p.textPrimary,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 12),
-                                    BrutalistButton(
-                                      label: s.viewTournament,
-                                      height: 38,
-                                      onPressed: () {
-                                        Navigator.of(context).push(
-                                          MaterialPageRoute<void>(
-                                            builder: (_) =>
-                                                const TournamentDetailScreen(),
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              const Expanded(
-                                flex: 2,
-                                child: Align(
-                                  alignment: Alignment.bottomRight,
-                                  child: SculptedChessPiece(
-                                    type: ChessPieceType.king,
-                                    side: PieceSide.black,
-                                    size: 108,
-                                    withPlinth: true,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          Positioned(
-                            right: -4,
-                            top: -14,
-                            child: Container(
-                              width: 24,
-                              height: 28,
-                              color: p.invertedFill,
-                              alignment: Alignment.center,
-                              child: Icon(
-                                Icons.star,
-                                size: 13,
-                                color: p.invertedText,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-
-                    // RECENT GAMES Header
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          s.recentGames,
-                          style: AppTypography.body(
-                            size: 11,
-                            weight: 700,
-                            letterSpacing: 1.0,
-                            color: p.textPrimary,
-                          ),
-                        ),
-                        Text(
-                          s.viewAll,
-                          style: AppTypography.body(
-                            size: 10,
-                            weight: 600,
-                            color: p.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    ...recent.map(
-                      (g) => Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: BrutalistCard(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          onTap: () {
-                            Navigator.of(context).push(
+                    if (active.isNotEmpty) ...[
+                      header(s.stats.activeGames),
+                      for (final OnlineGameData g in active)
+                        ActiveGameTile(game: g, myUid: uid!),
+                      const SizedBox(height: 10),
+                    ],
+                    header(
+                      s.recentGames,
+                      onMore: recent.isEmpty
+                          ? null
+                          : () => Navigator.of(context).push(
                               MaterialPageRoute<void>(
-                                builder: (_) => const GameAnalysisScreen(),
+                                builder: (_) => const OnlineHistoryScreen(),
                               ),
-                            );
-                          },
-                          child: Row(
-                            children: [
-                              PlayerAvatar(initials: g.init, size: 36),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      g.name,
-                                      style: AppTypography.body(
-                                        size: 13,
-                                        weight: 600,
-                                        color: p.textPrimary,
-                                      ),
-                                    ),
-                                    Text(
-                                      g.elo,
-                                      style: AppTypography.body(
-                                        size: 11,
-                                        tabular: true,
-                                        color: p.textSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text(
-                                    g.result,
-                                    style: AppTypography.body(
-                                      size: 11,
-                                      weight: 700,
-                                      color: g.resultColor,
-                                    ),
-                                  ),
-                                  Text(
-                                    g.time,
-                                    style: AppTypography.body(
-                                      size: 9.5,
-                                      color: p.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(width: 6),
-                              Icon(
-                                Icons.chevron_right,
-                                size: 18,
-                                color: p.textSecondary,
-                              ),
-                            ],
+                            ),
+                    ),
+                    if (recent.isEmpty)
+                      EmptyStateCard(
+                        message: s.stats.noGamesYet,
+                        icon: Icons.sports_esports_outlined,
+                        actionLabel: s.stats.playNow,
+                        onAction: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const ChooseGameModeScreen(),
                           ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-
-                    // Dark CONTINUE LAST MATCH Card
-                    BrutalistCard(
-                      inverted: true,
-                      padding: const EdgeInsets.all(14),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            flex: 3,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  s.continueLastMatch,
-                                  style: AppTypography.body(
-                                    size: 10,
-                                    weight: 600,
-                                    letterSpacing: 0.8,
-                                    color: p.heroTextSecondary,
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                Row(
-                                  children: [
-                                    const PlayerAvatar(
-                                      initials: 'DK',
-                                      size: 32,
-                                      inverted: true,
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            'Vs. Daniel Kim',
-                                            style: AppTypography.body(
-                                              size: 12.5,
-                                              weight: 600,
-                                              color: p.heroTextPrimary,
-                                            ),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          Text(
-                                            s.onlineMatchLabel,
-                                            style: AppTypography.body(
-                                              size: 10.5,
-                                              color: p.heroTextSecondary,
-                                            ),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 12),
-                                BrutalistButton(
-                                  label: s.continueBtn,
-                                  invertedOnDark: true,
-                                  height: 38,
-                                  onPressed: () {
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) => const LiveMatchScreen(),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          const Expanded(
-                            flex: 2,
-                            child: PerspectiveChessboardStrip(
-                              height: 92,
-                              fadeTop: true,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                      )
+                    else
+                      for (final GameRecord g in recent)
+                        GameRecordTile(game: g),
                   ],
                 ),
               ),

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark navy behind the JS Chess logo (app icon and launch screen). -->
+    <color name="ic_launcher_background">#0E1118</color>
+    <color name="launch_background">#0E1118</color>
+</resources>

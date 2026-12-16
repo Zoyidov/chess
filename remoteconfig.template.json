@@ -1,0 +1,39 @@
+{
+  "parameters": {
+    "min_version": {
+      "defaultValue": { "value": "" },
+      "description": "Versions below this must update before playing (for example 0.2.0). Empty: no forced update.",
+      "valueType": "STRING"
+    },
+    "latest_version": {
+      "defaultValue": { "value": "0.1.0" },
+      "description": "Newest version in the stores. Older versions see an optional update dialog.",
+      "valueType": "STRING"
+    },
+    "update_message_uz": {
+      "defaultValue": { "value": "" },
+      "description": "Optional text for the update dialog in Uzbek. Empty: the app's own text.",
+      "valueType": "STRING"
+    },
+    "update_message_ru": {
+      "defaultValue": { "value": "" },
+      "description": "Optional text for the update dialog in Russian.",
+      "valueType": "STRING"
+    },
+    "update_message_en": {
+      "defaultValue": { "value": "" },
+      "description": "Optional text for the update dialog in English.",
+      "valueType": "STRING"
+    },
+    "android_store_url": {
+      "defaultValue": { "value": "https://play.google.com/store/apps/details?id=com.zoyidov.chess" },
+      "description": "Opened when Google Play's own update screen isn't available.",
+      "valueType": "STRING"
+    },
+    "ios_store_url": {
+      "defaultValue": { "value": "" },
+      "description": "App Store page of the app (https://apps.apple.com/app/id...). Fill in once the app is published.",
+      "valueType": "STRING"
+    }
+  }
+}

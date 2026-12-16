@@ -1,0 +1,244 @@
+import 'package:chess/core/online/memory_online_service.dart';
+import 'package:chess/core/online/online_models.dart';
+import 'package:chess/core/online/online_service.dart';
+import 'package:chess/core/state/app_settings.dart';
+import 'package:chess/core/theme/app_theme.dart';
+import 'package:chess/features/auth/auth_screens.dart';
+import 'package:chess/features/online/friends_screen.dart';
+import 'package:chess/features/online/online_history_screen.dart';
+import 'package:chess/features/online/online_lobby_screen.dart';
+import 'package:chess/features/online/online_match_screen.dart';
+import 'package:chess/features/profile/profile_screens.dart';
+import 'package:chess/features/social/social_screens.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Widget host(OnlineService svc, Widget child, {AppSettingsController? s}) {
+  final AppSettingsController settings = s ?? AppSettingsController();
+  return OnlineScope(
+    service: svc,
+    child: AppSettingsScope(
+      controller: settings,
+      child: MaterialApp(theme: AppTheme.light(), home: child),
+    ),
+  );
+}
+
+void main() {
+  testWidgets('sign-in offers Google and phone, Apple is coming soon', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    final MemoryOnlineService svc = MemoryOnlineService(MemoryOnlineBackend());
+    await tester.pumpWidget(
+      host(svc, const SignInScreen(returnAfterSignIn: true)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byKey(const ValueKey('apple-coming-soon')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('apple-coming-soon')));
+    await tester.pumpAndSettle();
+    expect(svc.isSignedIn, isFalse);
+    await tester.tap(find.byKey(const ValueKey('google-sign-in')));
+    await tester.pumpAndSettle();
+    expect(svc.isSignedIn, isTrue);
+  });
+
+  testWidgets('a phone number signs in without a code', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    final MemoryOnlineService svc = MemoryOnlineService(MemoryOnlineBackend());
+    await tester.pumpWidget(
+      host(svc, const PhoneSignInScreen(returnAfterSignIn: true)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('+998'), findsOneWidget);
+    expect(find.byKey(const ValueKey('phone-device-note')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('phone-field')),
+      '+998 (91) 271-95-55 0',
+    );
+    await tester.pump();
+    expect(find.text('91 271 95 55'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('phone-continue')));
+    await tester.pumpAndSettle();
+    expect(svc.isSignedIn, isTrue);
+    expect(svc.user?.phone, '+998 91 271 95 55');
+    expect(svc.signOutDeletesAccount, isTrue);
+  });
+
+  testWidgets('a short number waits for all nine digits', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    final MemoryOnlineService svc = MemoryOnlineService(MemoryOnlineBackend());
+    await tester.pumpWidget(
+      host(svc, const PhoneSignInScreen(returnAfterSignIn: true)),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('phone-field')), '91271');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('phone-continue')));
+    await tester.pumpAndSettle();
+    expect(svc.isSignedIn, isFalse);
+  });
+
+  testWidgets('a number held on another device is refused', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    final MemoryOnlineBackend backend = MemoryOnlineBackend();
+    await MemoryOnlineService(backend).signInWithPhoneNumber('+998901234567');
+    final MemoryOnlineService svc = MemoryOnlineService(backend);
+    await tester.pumpWidget(
+      host(svc, const PhoneSignInScreen(returnAfterSignIn: true)),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('phone-field')),
+      '901234567',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('phone-continue')));
+    await tester.pumpAndSettle();
+    expect(svc.isSignedIn, isFalse);
+    expect(find.byType(SnackBar), findsOneWidget);
+  });
+
+  testWidgets('lobby asks guests to sign in', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    final MemoryOnlineService svc = MemoryOnlineService(MemoryOnlineBackend());
+    await tester.pumpWidget(host(svc, const OnlineLobbyScreen()));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('sign-in-prompt')), findsOneWidget);
+  });
+
+  testWidgets('offline builds show the offline message', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    final OfflineOnlineService svc = OfflineOnlineService();
+    for (final Widget w in const [
+      OnlineLobbyScreen(),
+      FriendsScreen(),
+      LeaderboardScreen(),
+      OnlineHistoryScreen(),
+    ]) {
+      await tester.pumpWidget(host(svc, w));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('an invite appears in the lobby and opens the game', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    final MemoryOnlineBackend backend = MemoryOnlineBackend();
+    final MemoryOnlineService alice = MemoryOnlineService(
+      backend,
+      signedInAs: 'alice',
+    );
+    final MemoryOnlineService bob = MemoryOnlineService(
+      backend,
+      signedInAs: 'bob',
+    );
+    await alice.sendFriendRequest(backend.profile('bob')!);
+    await bob.answerFriendRequest(
+      (await bob.watchFriendRequests().first).single,
+      true,
+    );
+    final String id = await alice.challenge('bob', const TimeControl(10, 0));
+
+    await tester.pumpWidget(host(bob, const OnlineLobbyScreen()));
+    await tester.pumpAndSettle();
+    final Finder accept = find.byKey(ValueKey('accept-$id'));
+    await tester.ensureVisible(accept);
+    await tester.tap(accept);
+    await tester.pumpAndSettle();
+    expect(backend.game(id)!.status, OnlineGameStatus.active);
+    expect(find.byType(OnlineMatchScreen), findsOneWidget);
+    expect(find.byKey(const ValueKey('online-status')), findsOneWidget);
+  });
+
+  testWidgets('friends screen adds a player by their code', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    final MemoryOnlineBackend backend = MemoryOnlineBackend();
+    final MemoryOnlineService alice = MemoryOnlineService(
+      backend,
+      signedInAs: 'alice',
+    );
+    MemoryOnlineService(backend, signedInAs: 'bob');
+    await tester.pumpWidget(host(alice, const FriendsScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text(backend.profile('alice')!.friendCode), findsWidgets);
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey('friend-code-field')),
+        matching: find.byType(TextField),
+      ),
+      backend.profile('bob')!.friendCode.toLowerCase(),
+    );
+    await tester.tap(find.byKey(const ValueKey('add-friend')));
+    await tester.pumpAndSettle();
+    expect(backend.requests.length, 1);
+  });
+
+  testWidgets('profile, leaderboard and settings show the real account', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    final MemoryOnlineBackend backend = MemoryOnlineBackend();
+    backend.addPlayer('carol', 'Carol', rating: 1500);
+    final MemoryOnlineService alice = MemoryOnlineService(
+      backend,
+      signedInAs: 'alice',
+    );
+
+    await tester.pumpWidget(host(alice, const Scaffold(body: ProfileScreen())));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('profile-name')), findsOneWidget);
+    expect(find.text('1200'), findsWidgets);
+
+    await tester.pumpWidget(host(alice, const LeaderboardScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('Carol'), findsOneWidget);
+
+    // The account lives on the profile itself, not inside settings.
+    await tester.pumpWidget(host(alice, const SettingsScreen()));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('sign-out')), findsNothing);
+    await tester.pumpWidget(host(alice, const Scaffold(body: ProfileScreen())));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('account-card')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('sign-out')));
+    await tester.tap(find.byKey(const ValueKey('sign-out')));
+    await tester.pumpAndSettle();
+    expect(alice.isSignedIn, isFalse);
+  });
+
+  testWidgets('signing out of a phone account asks, then frees the number', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    final MemoryOnlineBackend backend = MemoryOnlineBackend();
+    final MemoryOnlineService svc = MemoryOnlineService(backend);
+    await svc.signInWithPhoneNumber('901234567');
+    expect(backend.phones, contains('998901234567'));
+    await tester.pumpWidget(host(svc, const Scaffold(body: ProfileScreen())));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('sign-out')));
+    await tester.tap(find.byKey(const ValueKey('sign-out')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('phone-sign-out-dialog')), findsOneWidget);
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byKey(const ValueKey('phone-sign-out-dialog')),
+            matching: find.byType(TextButton),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    expect(svc.isSignedIn, isTrue);
+    await tester.tap(find.byKey(const ValueKey('sign-out')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-phone-sign-out')));
+    await tester.pumpAndSettle();
+    expect(svc.isSignedIn, isFalse);
+    expect(backend.phones, isEmpty);
+  });
+}

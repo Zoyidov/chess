@@ -1,0 +1,86 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  GameDoc,
+  pushesForGameUpdate,
+  pushesForNewGame,
+  pushForFriendAccepted,
+  pushForFriendRequest,
+} from "./messages";
+
+const base: GameDoc = {
+  white: "w",
+  black: "b",
+  whiteName: "Ali",
+  blackName: "Vali",
+  status: "active",
+  createdBy: "w",
+  invitee: null,
+  tcKey: "5+0",
+  moves: [],
+  drawOffer: null,
+  winner: null,
+  reason: null,
+};
+
+test("a challenge notifies the invitee", () => {
+  const p = pushesForNewGame("g1", { ...base, status: "pending", invitee: "b" });
+  assert.equal(p.length, 1);
+  assert.equal(p[0].uid, "b");
+  assert.equal(p[0].type, "invite");
+  assert.match(p[0].text("uz").body, /Ali/);
+  assert.equal(pushesForNewGame("g1", base).length, 0);
+});
+
+test("a move notifies the side to move", () => {
+  const p = pushesForGameUpdate("g1", base, { ...base, moves: ["e2e4"] });
+  assert.equal(p.length, 1);
+  assert.equal(p[0].uid, "b");
+  assert.equal(p[0].type, "turn");
+  assert.equal(p[0].text("en").title, "Your move");
+  const p2 = pushesForGameUpdate(
+    "g1",
+    { ...base, moves: ["e2e4"] },
+    { ...base, moves: ["e2e4", "e7e5"] },
+  );
+  assert.equal(p2[0].uid, "w");
+});
+
+test("the end of a game notifies both players with their own result", () => {
+  const p = pushesForGameUpdate("g1", base, {
+    ...base,
+    status: "finished",
+    winner: "w",
+    reason: "resignation",
+  });
+  assert.deepEqual(p.map((x) => x.uid), ["w", "b"]);
+  assert.equal(p[0].text("en").title, "You won!");
+  assert.equal(p[1].text("en").title, "You lost");
+  assert.match(p[1].text("ru").body, /Ali/);
+});
+
+test("answered challenges notify the sender", () => {
+  const pending = { ...base, status: "pending", invitee: "b" };
+  const accepted = pushesForGameUpdate("g1", pending, { ...pending, status: "active" });
+  assert.equal(accepted[0].uid, "w");
+  const declined = pushesForGameUpdate("g1", pending, { ...pending, status: "declined" });
+  assert.equal(declined[0].type, "gameOver");
+});
+
+test("a draw offer notifies the opponent", () => {
+  const p = pushesForGameUpdate("g1", base, { ...base, drawOffer: "b" });
+  assert.equal(p[0].uid, "w");
+});
+
+test("aborts and clock-only changes send nothing", () => {
+  assert.equal(pushesForGameUpdate("g1", base, { ...base, status: "aborted" }).length, 0);
+  assert.equal(pushesForGameUpdate("g1", base, { ...base }).length, 0);
+});
+
+test("friend requests", () => {
+  const r = { from: "a", to: "b", fromName: "Ali", toName: "Vali" };
+  assert.equal(pushForFriendRequest(r).uid, "b");
+  assert.equal(pushForFriendAccepted(r).uid, "a");
+  assert.match(pushForFriendAccepted(r).text("uz").body, /Vali/);
+});
