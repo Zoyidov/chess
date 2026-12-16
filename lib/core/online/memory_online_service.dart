@@ -1,0 +1,487 @@
+import 'dart:async';
+
+import '../chess/chess_game.dart';
+import 'online_game_logic.dart';
+import 'online_models.dart';
+import 'online_service.dart';
+
+/// A shared in-memory "server" for tests and previews. Several
+/// [MemoryOnlineService]s can use one backend to play each other.
+class MemoryOnlineBackend {
+  MemoryOnlineBackend({DateTime Function()? clock})
+    : now = clock ?? DateTime.now;
+
+  /// The server clock.
+  DateTime Function() now;
+
+  final Map<String, Map<String, dynamic>> users = {};
+  final Map<String, SyncedProgress> progress = {};
+  final Map<String, Map<String, FriendInfo>> friends = {};
+  final Map<String, FriendRequest> requests = {};
+  final Map<String, Map<String, dynamic>> games = {};
+  final Map<String, Map<String, dynamic>> queue = {};
+  final Map<String, Set<String>> devices = {};
+  final Map<String, String> passwords = {};
+  int _ids = 0;
+
+  final StreamController<void> _changes = StreamController<void>.broadcast(
+    sync: true,
+  );
+
+  Stream<void> get changes => _changes.stream;
+
+  void changed() => _changes.add(null);
+
+  String newId() => 'g${++_ids}';
+
+  Map<String, dynamic> resolve(Map<String, dynamic> data) => data.map(
+    (k, v) => MapEntry(
+      k,
+      identical(v, kServerTime)
+          ? now()
+          : (v is Map<String, dynamic> ? resolve(v) : v),
+    ),
+  );
+
+  /// Applies an update with dotted keys like `ratingDone.white`.
+  void patch(Map<String, dynamic> doc, Map<String, dynamic> update) {
+    resolve(update).forEach((k, v) {
+      final List<String> path = k.split('.');
+      Map<String, dynamic> target = doc;
+      for (final String p in path.take(path.length - 1)) {
+        target = (target[p] as Map).cast<String, dynamic>();
+      }
+      target[path.last] = v;
+    });
+  }
+
+  PlayerProfile? profile(String uid) =>
+      users[uid] == null ? null : PlayerProfile.fromMap(uid, users[uid]!);
+
+  OnlineGameData? game(String id) =>
+      games[id] == null ? null : OnlineGameData.fromMap(id, games[id]!);
+
+  /// Adds a player directly (test setup).
+  PlayerProfile addPlayer(String uid, String name, {int rating = 1200}) {
+    users[uid] = <String, dynamic>{
+      'displayName': name,
+      'rating': rating,
+      'gamesPlayed': 0,
+      'wins': 0,
+      'losses': 0,
+      'draws': 0,
+      'friendCode': newFriendCode(),
+      'lastSeen': now(),
+    };
+    changed();
+    return profile(uid)!;
+  }
+}
+
+/// [OnlineService] backed by a [MemoryOnlineBackend].
+class MemoryOnlineService extends OnlineService {
+  MemoryOnlineService(this.backend, {String? signedInAs}) {
+    if (signedInAs != null) _signIn(signedInAs);
+    _sub = backend.changes.listen((_) => notifyListeners());
+  }
+
+  final MemoryOnlineBackend backend;
+  late final StreamSubscription<void> _sub;
+  OnlineUser? _user;
+
+  @override
+  bool get isAvailable => true;
+  @override
+  OnlineUser? get user => _user;
+  @override
+  PlayerProfile? get profile =>
+      _user == null ? null : backend.profile(_user!.uid);
+  @override
+  Duration get serverTimeOffset => backend.now().difference(DateTime.now());
+  @override
+  DateTime serverNow() => backend.now();
+
+  String get _uid {
+    final String? id = _user?.uid;
+    if (id == null) throw const OnlineException('not-signed-in');
+    return id;
+  }
+
+  void _signIn(String uid, {String? name}) {
+    if (backend.users[uid] == null) backend.addPlayer(uid, name ?? uid);
+    _user = OnlineUser(uid: uid, displayName: backend.profile(uid)!.displayName);
+    notifyListeners();
+  }
+
+  Stream<T> _watch<T>(T Function() read) async* {
+    yield read();
+    yield* backend.changes.map((_) => read());
+  }
+
+  // ------------------------------------------------------------ accounts
+
+  @override
+  Future<void> signInWithEmail(String email, String password) async {
+    final String uid = 'u:${email.trim().toLowerCase()}';
+    if (backend.passwords[uid] == null) {
+      throw const OnlineException('user-not-found');
+    }
+    if (backend.passwords[uid] != password) {
+      throw const OnlineException('wrong-password');
+    }
+    _signIn(uid);
+  }
+
+  @override
+  Future<void> signUpWithEmail(
+    String name,
+    String email,
+    String password,
+  ) async {
+    final String uid = 'u:${email.trim().toLowerCase()}';
+    if (backend.passwords[uid] != null) {
+      throw const OnlineException('email-already-in-use');
+    }
+    if (password.length < 6) throw const OnlineException('weak-password');
+    backend.passwords[uid] = password;
+    _signIn(uid, name: name);
+  }
+
+  @override
+  Future<void> sendPasswordReset(String email) async {}
+  @override
+  Future<void> signInWithGoogle() async => _signIn('google', name: 'Google');
+  @override
+  Future<void> signInWithApple() async => _signIn('apple', name: 'Apple');
+
+  @override
+  Future<PhoneVerification> startPhoneSignIn(String phone) async =>
+      _MemoryPhone(this, phone);
+
+  @override
+  Future<void> signOut() async {
+    await cancelMatchmaking();
+    _user = null;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> updateDisplayName(String name) async {
+    backend.users[_uid]!['displayName'] = name.trim();
+    backend.changed();
+  }
+
+  @override
+  Future<void> deleteAccount() async {
+    backend.users.remove(_uid);
+    _user = null;
+    backend.changed();
+  }
+
+  // ------------------------------------------------------------ progress
+
+  @override
+  Future<SyncedProgress?> loadProgress() async => backend.progress[_uid];
+
+  @override
+  Future<void> saveProgress(SyncedProgress progress) async {
+    backend.progress[_uid] = progress;
+  }
+
+  // --------------------------------------------------------- matchmaking
+
+  Completer<String?>? _wait;
+  StreamSubscription<void>? _queueSub;
+
+  @override
+  Future<String?> findMatch(TimeControl tc) async {
+    final String uid = _uid;
+    await cancelMatchmaking();
+    for (final MapEntry<String, Map<String, dynamic>> e
+        in backend.queue.entries.toList()) {
+      final Map<String, dynamic> q = e.value;
+      if (e.key == uid || q['open'] != true || q['tcKey'] != tc.key) continue;
+      final (PlayerProfile w, PlayerProfile b) = assignColors(
+        backend.profile(uid)!,
+        backend.profile(e.key)!,
+      );
+      final String id = backend.newId();
+      backend.games[id] = backend.resolve(
+        newGameData(white: w, black: b, tc: tc, createdBy: uid, rated: true),
+      );
+      q['open'] = false;
+      q['gameId'] = id;
+      backend.changed();
+      return id;
+    }
+    final Completer<String?> wait = Completer<String?>();
+    _wait = wait;
+    backend.queue[uid] = <String, dynamic>{
+      'tcKey': tc.key,
+      'open': true,
+      'gameId': null,
+    };
+    _queueSub = backend.changes.listen((_) {
+      final String? id = backend.queue[uid]?['gameId'] as String?;
+      if (id != null && !wait.isCompleted) {
+        backend.queue.remove(uid);
+        _queueSub?.cancel();
+        wait.complete(id);
+      }
+    });
+    backend.changed();
+    return wait.future;
+  }
+
+  @override
+  Future<void> cancelMatchmaking() async {
+    _queueSub?.cancel();
+    _queueSub = null;
+    final String? uid = _user?.uid;
+    if (uid != null) backend.queue.remove(uid);
+    final Completer<String?>? w = _wait;
+    _wait = null;
+    if (w != null && !w.isCompleted) w.complete(null);
+  }
+
+  // --------------------------------------------------------------- games
+
+  @override
+  Stream<OnlineGameData?> watchGame(String gameId) =>
+      _watch(() => backend.game(gameId)).distinct(
+        (a, b) => identical(a, b) || (a != null && b != null && _same(a, b)),
+      );
+
+  static bool _same(OnlineGameData a, OnlineGameData b) =>
+      a.ply == b.ply &&
+      a.status == b.status &&
+      a.drawOffer == b.drawOffer &&
+      a.whiteRatingDone == b.whiteRatingDone &&
+      a.blackRatingDone == b.blackRatingDone &&
+      a.lastMoveAt == b.lastMoveAt;
+
+  @override
+  Stream<List<OnlineGameData>> watchMyGames() => _watch(() {
+    final String? uid = _user?.uid;
+    return [
+      for (final String id in backend.games.keys)
+        if (backend.game(id)!.players.contains(uid) &&
+            !backend.game(id)!.isOver)
+          backend.game(id)!,
+    ];
+  });
+
+  @override
+  Future<List<OnlineGameData>> recentGames({int limit = 30}) async => [
+    for (final String id in backend.games.keys)
+      if (backend.game(id)!.players.contains(_uid) &&
+          backend.game(id)!.status == OnlineGameStatus.finished)
+        backend.game(id)!,
+  ].reversed.take(limit).toList();
+
+  void _apply(OnlineGameData g, Map<String, dynamic> update) {
+    final Map<String, dynamic>? doc = backend.games[g.id];
+    if (doc == null) throw const OnlineException('not-found');
+    backend.patch(doc, update);
+    backend.changed();
+  }
+
+  @override
+  Future<void> sendMove(
+    OnlineGameData game,
+    String uci, {
+    GameResult? result,
+  }) async {
+    final OnlineGameData now = backend.game(game.id)!;
+    if (!now.isActive || now.uidToMove != _uid || now.ply != game.ply) {
+      throw const OnlineException('permission-denied');
+    }
+    _apply(now, moveUpdate(now, uci, backend.now(), result: result));
+  }
+
+  @override
+  Future<void> resign(OnlineGameData game) async =>
+      _apply(game, resignUpdate(game, _uid));
+  @override
+  Future<void> offerDraw(OnlineGameData game) async =>
+      _apply(game, offerDrawUpdate(_uid));
+  @override
+  Future<void> answerDraw(OnlineGameData game, bool accept) async =>
+      _apply(game, answerDrawUpdate(game, accept));
+
+  @override
+  Future<void> claimTimeout(OnlineGameData game) async {
+    final OnlineGameData now = backend.game(game.id)!;
+    if (!isFlagged(now, backend.now())) {
+      throw const OnlineException('permission-denied');
+    }
+    _apply(now, timeoutUpdate(now));
+  }
+
+  @override
+  Future<void> abort(OnlineGameData game) async {
+    if (game.ply >= 2) throw const OnlineException('permission-denied');
+    _apply(game, abortUpdate());
+  }
+
+  @override
+  Future<void> applyRating(OnlineGameData game) async {
+    final String uid = _uid;
+    final OnlineGameData g = backend.game(game.id)!;
+    final Map<String, dynamic>? change = ratingUpdate(
+      g,
+      uid,
+      backend.profile(uid)!,
+    );
+    if (change == null) return;
+    backend.users[uid]!.addAll(change);
+    backend.patch(backend.games[g.id]!, <String, dynamic>{
+      'ratingDone.${g.sideOf(uid)!.name}': true,
+    });
+    backend.changed();
+  }
+
+  // ------------------------------------------------------------- friends
+
+  @override
+  Stream<List<FriendInfo>> watchFriends() =>
+      _watch(() => backend.friends[_user?.uid]?.values.toList() ?? const []);
+
+  @override
+  Stream<List<FriendRequest>> watchFriendRequests() => _watch(
+    () => [
+      for (final FriendRequest r in backend.requests.values)
+        if (r.to == _user?.uid) r,
+    ],
+  );
+
+  @override
+  Future<PlayerProfile?> findPlayerByCode(String code) async {
+    final String c = normalizeFriendCode(code);
+    for (final String uid in backend.users.keys) {
+      if (backend.users[uid]!['friendCode'] == c) return backend.profile(uid);
+    }
+    return null;
+  }
+
+  @override
+  Future<PlayerProfile?> getProfile(String uid) async => backend.profile(uid);
+
+  @override
+  Future<void> sendFriendRequest(PlayerProfile to) async {
+    final String uid = _uid;
+    if (to.uid == uid) throw const OnlineException('self');
+    final FriendRequest? back =
+        backend.requests[FriendRequest.requestId(to.uid, uid)];
+    if (back != null) return answerFriendRequest(back, true);
+    final FriendRequest r = FriendRequest(
+      from: uid,
+      to: to.uid,
+      fromName: profile!.displayName,
+      toName: to.displayName,
+      createdAt: backend.now(),
+    );
+    backend.requests[r.id] = r;
+    backend.changed();
+  }
+
+  @override
+  Future<void> answerFriendRequest(FriendRequest r, bool accept) async {
+    if (accept) {
+      backend.friends.putIfAbsent(r.to, () => {})[r.from] = FriendInfo(
+        uid: r.from,
+        name: r.fromName,
+        since: backend.now(),
+      );
+      backend.friends.putIfAbsent(r.from, () => {})[r.to] = FriendInfo(
+        uid: r.to,
+        name: backend.profile(r.to)?.displayName ?? r.toName,
+        since: backend.now(),
+      );
+    }
+    backend.requests.remove(r.id);
+    backend.changed();
+  }
+
+  @override
+  Future<void> removeFriend(String uid) async {
+    backend.friends[_uid]?.remove(uid);
+    backend.friends[uid]?.remove(_uid);
+    backend.changed();
+  }
+
+  @override
+  Future<String> challenge(
+    String friendUid,
+    TimeControl tc, {
+    bool rated = false,
+  }) async {
+    final (PlayerProfile w, PlayerProfile b) = assignColors(
+      backend.profile(_uid)!,
+      backend.profile(friendUid)!,
+    );
+    final String id = backend.newId();
+    backend.games[id] = backend.resolve(
+      newGameData(
+        white: w,
+        black: b,
+        tc: tc,
+        createdBy: _uid,
+        rated: rated,
+        invitee: friendUid,
+      ),
+    );
+    backend.changed();
+    return id;
+  }
+
+  @override
+  Future<void> acceptChallenge(OnlineGameData game) async =>
+      _apply(game, acceptChallengeUpdate());
+  @override
+  Future<void> declineChallenge(OnlineGameData game) async =>
+      _apply(game, declineChallengeUpdate());
+
+  @override
+  Future<List<PlayerProfile>> leaderboard({int limit = 50}) async {
+    final List<PlayerProfile> all = [
+      for (final String uid in backend.users.keys) backend.profile(uid)!,
+    ]..sort((a, b) => b.rating.compareTo(a.rating));
+    return all.take(limit).toList();
+  }
+
+  @override
+  Future<void> saveDeviceToken(String token) async {
+    backend.devices.putIfAbsent(_uid, () => <String>{}).add(token);
+  }
+
+  @override
+  Future<void> removeDeviceToken(String token) async {
+    backend.devices[_user?.uid]?.remove(token);
+  }
+
+  @override
+  void dispose() {
+    _sub.cancel();
+    _queueSub?.cancel();
+    super.dispose();
+  }
+}
+
+class _MemoryPhone implements PhoneVerification {
+  _MemoryPhone(this.service, this.phone);
+
+  final MemoryOnlineService service;
+  final String phone;
+
+  @override
+  bool get completed => false;
+
+  @override
+  Future<void> confirm(String smsCode) async {
+    if (smsCode != '123456') {
+      throw const OnlineException('invalid-verification-code');
+    }
+    service._signIn('p:$phone', name: 'Player ${phone.substring(phone.length - 4)}');
+  }
+}

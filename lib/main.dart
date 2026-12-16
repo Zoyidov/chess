@@ -1,18 +1,90 @@
+import 'dart:async';
+
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/app_runtime.dart';
+import 'core/notifications/push_notifications.dart';
+import 'core/online/firebase_online_service.dart';
+import 'core/online/online_service.dart';
+import 'core/online/progress_sync.dart';
 import 'core/state/app_settings.dart';
 import 'core/theme/app_theme.dart';
+import 'core/update/app_update.dart';
+import 'core/update/update_dialog.dart';
+import 'features/online/friends_screen.dart';
+import 'features/online/online_lobby_screen.dart';
+import 'features/online/online_match_screen.dart';
 import 'features/onboarding/splash_screen.dart';
+import 'features/shell/main_shell.dart';
+import 'firebase_options.dart';
 
-void main() {
-  runApp(const StrategicChessApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  final AppSettingsController settings = AppSettingsController();
+  try {
+    settings.attachStorage(await SharedPreferences.getInstance());
+  } catch (e) {
+    debugPrint('Settings storage unavailable: $e');
+  }
+
+  OnlineService online = OfflineOnlineService();
+  bool firebaseReady = false;
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+    online = FirebaseOnlineService();
+    firebaseReady = true;
+  } catch (e) {
+    // No Firebase for this platform (Linux) or no config: play offline.
+    debugPrint('Firebase unavailable, playing offline: $e');
+  }
+
+  if (firebaseReady && PushNotifications.supported) {
+    FirebaseMessaging.onBackgroundMessage(firebaseBackgroundMessageHandler);
+    AppRuntime.push = PushNotifications(service: online, onOpen: openPushTarget);
+  }
+  if (firebaseReady && AppUpdateService.supported) {
+    AppRuntime.updates = AppUpdateService();
+  }
+
+  runApp(StrategicChessApp(controller: settings, online: online));
+}
+
+/// Opens the screen a tapped notification is about.
+void openPushTarget(PushTarget target) {
+  final NavigatorState? nav = AppRuntime.navigatorKey.currentState;
+  if (nav == null) return;
+  final Widget screen;
+  switch (target.type) {
+    case PushType.turn:
+    case PushType.gameOver:
+    case PushType.invite:
+      final String? id = target.gameId;
+      screen = id == null || id.isEmpty
+          ? const OnlineLobbyScreen()
+          : OnlineMatchScreen(gameId: id);
+    case PushType.friendRequest:
+    case PushType.friendAccepted:
+      screen = const FriendsScreen();
+    case PushType.other:
+      return;
+  }
+  nav.push(MaterialPageRoute<void>(builder: (_) => screen));
 }
 
 class StrategicChessApp extends StatefulWidget {
-  const StrategicChessApp({super.key, this.controller});
+  const StrategicChessApp({super.key, this.controller, this.online});
 
   final AppSettingsController? controller;
+
+  /// Defaults to offline play (tests, platforms without Firebase).
+  final OnlineService? online;
 
   @override
   State<StrategicChessApp> createState() => _StrategicChessAppState();
@@ -22,9 +94,39 @@ class _StrategicChessAppState extends State<StrategicChessApp> {
   late final AppSettingsController _controller =
       widget.controller ?? AppSettingsController();
   late final bool _ownsController = widget.controller == null;
+  late final OnlineService _online = widget.online ?? OfflineOnlineService();
+  ProgressSync? _sync;
+  bool _updateChecked = false;
+  late final bool _startInShell =
+      _controller.onboarded || _online.isSignedIn;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_online.isAvailable) {
+      _sync = ProgressSync(settings: _controller, service: _online);
+    }
+    final PushNotifications? push = AppRuntime.push;
+    if (push != null) {
+      unawaited(push.start(enabled: _controller.notificationsEnabled));
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkUpdate());
+  }
+
+  Future<void> _checkUpdate() async {
+    final AppUpdateService? updates = AppRuntime.updates;
+    if (updates == null || _updateChecked) return;
+    _updateChecked = true;
+    final UpdateInfo? info = await updates.check(_controller.locale.code);
+    if (info == null || info.kind == UpdateKind.none) return;
+    final BuildContext? ctx = AppRuntime.navigatorKey.currentContext;
+    if (ctx == null || !ctx.mounted) return;
+    await showUpdateDialog(ctx, info, updates);
+  }
 
   @override
   void dispose() {
+    _sync?.dispose();
     if (_ownsController) {
       _controller.dispose();
     }
@@ -33,31 +135,37 @@ class _StrategicChessAppState extends State<StrategicChessApp> {
 
   @override
   Widget build(BuildContext context) {
-    return AppSettingsScope(
-      controller: _controller,
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          return MaterialApp(
-            title: 'Strategic Chess',
-            debugShowCheckedModeBanner: false,
-            theme: AppTheme.light(),
-            darkTheme: AppTheme.dark(),
-            themeMode: _controller.themeMode,
-            locale: _controller.locale.toLocale(),
-            supportedLocales: const <Locale>[
-              Locale('uz'),
-              Locale('ru'),
-              Locale('en'),
-            ],
-            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
-            home: const SplashScreen(),
-          );
-        },
+    return OnlineScope(
+      service: _online,
+      child: AppSettingsScope(
+        controller: _controller,
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) {
+            return MaterialApp(
+              navigatorKey: AppRuntime.navigatorKey,
+              title: 'Strategic Chess',
+              debugShowCheckedModeBanner: false,
+              theme: AppTheme.light(),
+              darkTheme: AppTheme.dark(),
+              themeMode: _controller.themeMode,
+              locale: _controller.locale.toLocale(),
+              supportedLocales: const <Locale>[
+                Locale('uz'),
+                Locale('ru'),
+                Locale('en'),
+              ],
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              home: _startInShell
+                  ? const MainShell()
+                  : const SplashScreen(),
+            );
+          },
+        ),
       ),
     );
   }

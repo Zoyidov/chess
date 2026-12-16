@@ -54,9 +54,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('SIGN IN'), findsWidgets);
 
-    await tester.tap(find.text('SIGN IN').last);
+    // Without Firebase the app plays offline.
+    await tester.ensureVisible(find.byKey(const ValueKey('play-offline')));
+    await tester.tap(find.byKey(const ValueKey('play-offline')));
     await tester.pumpAndSettle();
     expect(find.text('DASHBOARD'), findsOneWidget);
+    expect(controller.onboarded, isTrue);
   });
 
   testWidgets('All 30 screens render cleanly in Light & Dark mode across locales',

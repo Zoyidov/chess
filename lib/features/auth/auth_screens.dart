@@ -1,5 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/localization/online_strings.dart';
+import '../../core/online/online_service.dart';
 import '../../core/state/app_settings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
@@ -9,21 +12,101 @@ import '../shell/main_shell.dart';
 
 /// Navigates into the main 5-tab application shell clearing auth stack.
 void _enterMainApp(BuildContext context) {
+  context.settings.setOnboarded(true);
   Navigator.of(context).pushAndRemoveUntil(
     MaterialPageRoute<void>(builder: (_) => const MainShell()),
     (route) => false,
   );
 }
 
+/// Apple sign-in is offered where Apple supports it without extra setup.
+bool get _appleSupported =>
+    kIsWeb ||
+    defaultTargetPlatform == TargetPlatform.iOS ||
+    defaultTargetPlatform == TargetPlatform.macOS;
+
+/// Shared by the sign-in screens: runs an account action, shows its error,
+/// and leaves the screen when the player is signed in.
+mixin _AuthFlow<T extends StatefulWidget> on State<T> {
+  bool busy = false;
+
+  /// True: go back to the screen that asked for sign-in.
+  bool get returnAfterSignIn;
+
+  void toast(String text) => ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(content: Text(text)));
+
+  Future<bool> run(Future<void> Function(OnlineService svc) action) async {
+    final OnlineService svc = OnlineScope.read(context);
+    final OnlineStrings o = context.strings.online;
+    if (!svc.isAvailable) {
+      toast(o.offlineMode);
+      return false;
+    }
+    if (busy) return false;
+    setState(() => busy = true);
+    try {
+      await action(svc);
+      return true;
+    } on OnlineException catch (e) {
+      if (mounted) toast(o.error(e.code));
+      return false;
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  /// After a successful sign-in.
+  void done() {
+    if (!mounted) return;
+    if (returnAfterSignIn) {
+      Navigator.of(context).pop(true);
+    } else {
+      _enterMainApp(context);
+    }
+  }
+
+  Future<void> signInWith(Future<void> Function(OnlineService svc) a) async {
+    if (await run(a)) done();
+  }
+
+  /// Opens a sub-screen (create account, phone); it pops `true` once the
+  /// player is signed in.
+  Future<void> openChild(Widget screen) async {
+    final bool? ok = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(builder: (_) => screen),
+    );
+    if (ok == true) done();
+  }
+
+  Widget sso({bool phone = true}) => _SsoButtonsStack(
+    onGoogle: busy ? null : () => signInWith((s) => s.signInWithGoogle()),
+    onApple: _appleSupported && !busy
+        ? () => signInWith((s) => s.signInWithApple())
+        : null,
+    showApple: _appleSupported,
+    onPhone: phone && !busy
+        ? () => openChild(const PhoneSignInScreen(returnAfterSignIn: true))
+        : null,
+  );
+}
+
 /// Slide 2 — Screen 4: Sign In (`SIGN IN`).
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key});
+  const SignInScreen({super.key, this.returnAfterSignIn = false});
+
+  /// Opened from a screen that needs an account: go back there after.
+  final bool returnAfterSignIn;
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
 }
 
-class _SignInScreenState extends State<SignInScreen> {
+class _SignInScreenState extends State<SignInScreen>
+    with _AuthFlow<SignInScreen> {
+  @override
+  bool get returnAfterSignIn => widget.returnAfterSignIn;
+
   final TextEditingController _emailCtrl = TextEditingController();
   final TextEditingController _passwordCtrl = TextEditingController();
 
@@ -124,15 +207,36 @@ class _SignInScreenState extends State<SignInScreen> {
                     ),
                     const SizedBox(height: 16),
                     BrutalistButton(
+                      key: const ValueKey('email-sign-in'),
                       label: s.signInTitle,
-                      onPressed: () => _enterMainApp(context),
+                      onPressed: busy
+                          ? null
+                          : () => signInWith(
+                              (svc) => svc.signInWithEmail(
+                                _emailCtrl.text,
+                                _passwordCtrl.text,
+                              ),
+                            ),
                     ),
                     const SizedBox(height: 18),
                     _DividerWithLabel(label: s.orContinueWith),
                     const SizedBox(height: 14),
-                    _SsoButtonsStack(
-                      onPressed: () => _enterMainApp(context),
-                    ),
+                    sso(),
+                    if (!widget.returnAfterSignIn) ...[
+                      const SizedBox(height: 12),
+                      TextButton(
+                        key: const ValueKey('play-offline'),
+                        onPressed: () => _enterMainApp(context),
+                        child: Text(
+                          s.online.playOffline,
+                          style: AppTypography.body(
+                            size: 12,
+                            weight: 700,
+                            color: p.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 22),
                     Row(
                       children: [
@@ -141,13 +245,9 @@ class _SignInScreenState extends State<SignInScreen> {
                         Expanded(child: Container(height: 1, color: p.border)),
                         const SizedBox(width: 14),
                         InkWell(
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const CreateAccountScreen(),
-                              ),
-                            );
-                          },
+                          onTap: () => openChild(
+                            const CreateAccountScreen(returnAfterSignIn: true),
+                          ),
                           child: Text(
                             s.createAccountCta,
                             style: AppTypography.body(
@@ -173,13 +273,38 @@ class _SignInScreenState extends State<SignInScreen> {
 
 /// Slide 2 — Screen 5: Create Account (`CREATE ACCOUNT`).
 class CreateAccountScreen extends StatefulWidget {
-  const CreateAccountScreen({super.key});
+  const CreateAccountScreen({super.key, this.returnAfterSignIn = false});
+
+  final bool returnAfterSignIn;
 
   @override
   State<CreateAccountScreen> createState() => _CreateAccountScreenState();
 }
 
-class _CreateAccountScreenState extends State<CreateAccountScreen> {
+class _CreateAccountScreenState extends State<CreateAccountScreen>
+    with _AuthFlow<CreateAccountScreen> {
+  @override
+  bool get returnAfterSignIn => widget.returnAfterSignIn;
+
+  Future<void> _create() async {
+    final OnlineStrings o = context.strings.online;
+    if (_nameCtrl.text.trim().isEmpty) {
+      toast(o.nameRequired);
+      return;
+    }
+    if (!_acceptedTerms) {
+      toast(o.acceptTermsFirst);
+      return;
+    }
+    await signInWith(
+      (svc) => svc.signUpWithEmail(
+        _nameCtrl.text,
+        _emailCtrl.text,
+        _passwordCtrl.text,
+      ),
+    );
+  }
+
   final TextEditingController _nameCtrl = TextEditingController();
   final TextEditingController _emailCtrl = TextEditingController();
   final TextEditingController _passwordCtrl = TextEditingController();
@@ -323,15 +448,14 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                     ),
                     const SizedBox(height: 16),
                     BrutalistButton(
+                      key: const ValueKey('create-account'),
                       label: s.createAccountCta,
-                      onPressed: () => _enterMainApp(context),
+                      onPressed: busy ? null : _create,
                     ),
                     const SizedBox(height: 16),
                     _DividerWithLabel(label: s.orContinueWith),
                     const SizedBox(height: 12),
-                    _SsoButtonsStack(
-                      onPressed: () => _enterMainApp(context),
-                    ),
+                    sso(),
                     const SizedBox(height: 18),
                     Row(
                       children: [
@@ -384,7 +508,11 @@ class ForgotPasswordScreen extends StatefulWidget {
   State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
 }
 
-class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
+class _ForgotPasswordScreenState extends State<ForgotPasswordScreen>
+    with _AuthFlow<ForgotPasswordScreen> {
+  @override
+  bool get returnAfterSignIn => true;
+
   final TextEditingController _emailCtrl = TextEditingController();
 
   @override
@@ -454,26 +582,15 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                     const SizedBox(height: 16),
                     BrutalistButton(
                       label: s.sendResetLink,
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            backgroundColor: p.invertedFill,
-                            content: Text(
-                              s.resetLinkSent,
-                              style: AppTypography.body(
-                                size: 12,
-                                color: p.invertedText,
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 18),
-                    _DividerWithLabel(label: s.or),
-                    const SizedBox(height: 14),
-                    _SsoButtonsStack(
-                      onPressed: () => _enterMainApp(context),
+                      onPressed: busy
+                          ? null
+                          : () async {
+                              final bool ok = await run(
+                                (svc) =>
+                                    svc.sendPasswordReset(_emailCtrl.text),
+                              );
+                              if (ok && mounted) toast(s.online.resetSent);
+                            },
                     ),
                     const SizedBox(height: 20),
                     Row(
@@ -546,8 +663,17 @@ class _DividerWithLabel extends StatelessWidget {
 }
 
 class _SsoButtonsStack extends StatelessWidget {
-  const _SsoButtonsStack({required this.onPressed});
-  final VoidCallback onPressed;
+  const _SsoButtonsStack({
+    required this.onGoogle,
+    required this.onApple,
+    required this.onPhone,
+    this.showApple = true,
+  });
+
+  final VoidCallback? onGoogle;
+  final VoidCallback? onApple;
+  final VoidCallback? onPhone;
+  final bool showApple;
 
   @override
   Widget build(BuildContext context) {
@@ -557,6 +683,7 @@ class _SsoButtonsStack extends StatelessWidget {
     return Column(
       children: [
         BrutalistButton(
+          key: const ValueKey('google-sign-in'),
           label: s.continueWithGoogle,
           outlined: true,
           showArrow: false,
@@ -569,27 +696,164 @@ class _SsoButtonsStack extends StatelessWidget {
               color: p.info,
             ),
           ),
-          onPressed: onPressed,
+          onPressed: onGoogle,
         ),
-        const SizedBox(height: 10),
-        BrutalistButton(
-          label: s.continueWithApple,
-          outlined: true,
-          showArrow: false,
-          height: 44,
-          leadingWidget: Icon(Icons.apple, size: 18, color: p.textPrimary),
-          onPressed: onPressed,
-        ),
-        const SizedBox(height: 10),
-        BrutalistButton(
-          label: s.continueWithEmail,
-          outlined: true,
-          showArrow: false,
-          height: 44,
-          leadingWidget: Icon(Icons.mail_outline, size: 17, color: p.textPrimary),
-          onPressed: onPressed,
-        ),
+        if (showApple) ...[
+          const SizedBox(height: 10),
+          BrutalistButton(
+            label: s.continueWithApple,
+            outlined: true,
+            showArrow: false,
+            height: 44,
+            leadingWidget: Icon(Icons.apple, size: 18, color: p.textPrimary),
+            onPressed: onApple,
+          ),
+        ],
+        if (onPhone != null) ...[
+          const SizedBox(height: 10),
+          BrutalistButton(
+            key: const ValueKey('phone-sign-in'),
+            label: s.online.continueWithPhone,
+            outlined: true,
+            showArrow: false,
+            height: 44,
+            leadingWidget: Icon(
+              Icons.phone_iphone,
+              size: 17,
+              color: p.textPrimary,
+            ),
+            onPressed: onPhone,
+          ),
+        ],
       ],
+    );
+  }
+}
+
+/// Sign-in with an SMS code.
+class PhoneSignInScreen extends StatefulWidget {
+  const PhoneSignInScreen({super.key, this.returnAfterSignIn = false});
+
+  final bool returnAfterSignIn;
+
+  @override
+  State<PhoneSignInScreen> createState() => _PhoneSignInScreenState();
+}
+
+class _PhoneSignInScreenState extends State<PhoneSignInScreen>
+    with _AuthFlow<PhoneSignInScreen> {
+  final TextEditingController _phone = TextEditingController(text: '+998');
+  final TextEditingController _code = TextEditingController();
+  PhoneVerification? _verification;
+
+  @override
+  bool get returnAfterSignIn => widget.returnAfterSignIn;
+
+  @override
+  void dispose() {
+    _phone.dispose();
+    _code.dispose();
+    super.dispose();
+  }
+
+  String get _number => _phone.text.replaceAll(RegExp(r'[^0-9+]'), '');
+
+  Future<void> _sendCode() async {
+    PhoneVerification? v;
+    final bool ok = await run((svc) async {
+      v = await svc.startPhoneSignIn(_number);
+    });
+    if (!ok || !mounted) return;
+    if (v!.completed) {
+      done();
+      return;
+    }
+    setState(() => _verification = v);
+    toast(context.strings.online.codeSentTo(_number));
+  }
+
+  Future<void> _confirm() async {
+    final PhoneVerification? v = _verification;
+    if (v == null) return;
+    if (await run((_) => v.confirm(_code.text))) done();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final o = context.strings.online;
+    return Scaffold(
+      backgroundColor: p.background,
+      body: SafeArea(
+        child: Column(
+          children: [
+            const BrutalistTopBar(showDivider: false),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      o.phoneTitle,
+                      style: AppTypography.display(
+                        size: 46,
+                        color: p.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      o.phoneSubtitle,
+                      style: AppTypography.body(
+                        size: 12.5,
+                        color: p.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    BrutalistTextField(
+                      key: const ValueKey('phone-field'),
+                      label: o.phoneLabel,
+                      hint: o.phoneHint,
+                      controller: _phone,
+                      keyboardType: TextInputType.phone,
+                    ),
+                    const SizedBox(height: 14),
+                    if (_verification == null)
+                      BrutalistButton(
+                        key: const ValueKey('send-code'),
+                        label: o.sendCode,
+                        onPressed: busy ? null : _sendCode,
+                      )
+                    else ...[
+                      BrutalistTextField(
+                        key: const ValueKey('code-field'),
+                        label: o.codeLabel,
+                        hint: o.codeHint,
+                        controller: _code,
+                        keyboardType: TextInputType.number,
+                      ),
+                      const SizedBox(height: 14),
+                      BrutalistButton(
+                        key: const ValueKey('confirm-code'),
+                        label: o.confirmCode,
+                        onPressed: busy ? null : _confirm,
+                      ),
+                      TextButton(
+                        onPressed: busy ? null : _sendCode,
+                        child: Text(o.sendCode),
+                      ),
+                    ],
+                    if (busy) ...[
+                      const SizedBox(height: 16),
+                      const Center(child: CircularProgressIndicator()),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

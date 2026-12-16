@@ -55,6 +55,9 @@ class MatchSummary {
     required this.whiteTimeLeft,
     required this.blackTimeLeft,
     this.humanSide,
+    this.ratingChange,
+    this.caption,
+    this.playAgainBuilder,
   });
 
   final GameResult result;
@@ -66,8 +69,17 @@ class MatchSummary {
   final Duration whiteTimeLeft;
   final Duration blackTimeLeft;
 
-  /// Set when one human played against the AI.
+  /// The side of the player on this device (vs AI or online).
   final PieceSide? humanSide;
+
+  /// Online rated games: the player's rating change.
+  final int? ratingChange;
+
+  /// Replaces the opponent line under the reason (online games).
+  final String? caption;
+
+  /// Builds the screen "Play again" opens; defaults to a new local game.
+  final Widget Function()? playAgainBuilder;
 }
 
 /// Slide 5 — Screen 13: Live Match with full chess rules.
@@ -322,7 +334,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
 
     Widget bar(PieceSide side) => ValueListenableBuilder<int>(
       valueListenable: c.clockTick,
-      builder: (context, _, _) => _PlayerClockBar(
+      builder: (context, _, _) => PlayerClockBar(
         name: _name(side),
         elo: _subtitle(side),
         initials: _initials(side),
@@ -374,7 +386,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
                     bar(bottom),
                     const SizedBox(height: 10),
                     if (c.pendingPromotion != null)
-                      _PromotionPicker(
+                      PromotionPicker(
                         side: c.pendingPromotion!.side,
                         onPick: c.choosePromotion,
                         onCancel: c.cancelPromotion,
@@ -441,8 +453,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
   }
 }
 
-class _PromotionPicker extends StatelessWidget {
-  const _PromotionPicker({
+class PromotionPicker extends StatelessWidget {
+  const PromotionPicker({
+    super.key,
     required this.side,
     required this.onPick,
     required this.onCancel,
@@ -512,8 +525,9 @@ class _PromotionPicker extends StatelessWidget {
   }
 }
 
-class _PlayerClockBar extends StatelessWidget {
-  const _PlayerClockBar({
+class PlayerClockBar extends StatelessWidget {
+  const PlayerClockBar({
+    super.key,
     required this.name,
     required this.elo,
     required this.initials,
@@ -1301,11 +1315,11 @@ class MatchFinishedScreen extends StatelessWidget {
                           child: _StatCard(
                             label: s.reasonLabel,
                             value: endReasonName(s, r.reason),
-                            caption:
-                                sum.mode == GameModeType.ai ||
-                                    sum.mode == GameModeType.online
-                                ? '${s.aiOpponent} · ${aiLevelName(s, sum.aiLevel)}'
-                                : s.localPassPlay,
+                            caption: sum.caption ??
+                                (sum.mode == GameModeType.ai ||
+                                        sum.mode == GameModeType.online
+                                    ? '${s.aiOpponent} · ${aiLevelName(s, sum.aiLevel)}'
+                                    : s.localPassPlay),
                             valueSize: 20,
                           ),
                         ),
@@ -1478,10 +1492,12 @@ class MatchFinishedScreen extends StatelessWidget {
                       onPressed: () {
                         Navigator.of(context).pushReplacement(
                           MaterialPageRoute<void>(
-                            builder: (_) => LiveMatchScreen(
-                              mode: sum.mode,
-                              aiLevel: sum.aiLevel,
-                            ),
+                            builder: (_) =>
+                                sum.playAgainBuilder?.call() ??
+                                LiveMatchScreen(
+                                  mode: sum.mode,
+                                  aiLevel: sum.aiLevel,
+                                ),
                           ),
                         );
                       },

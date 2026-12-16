@@ -1,6 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../localization/app_strings.dart';
+import '../online/online_models.dart';
 import '../theme/app_colors.dart';
 
 /// Board theme choices shown in Settings and used on all chessboards.
@@ -147,6 +151,126 @@ class AppSettingsController extends ChangeNotifier {
   void completeLesson(String id, int xp) {
     final bool first = _completedLessons.add(id);
     _lessonXp += first ? xp : xp ~/ 2;
+    notifyListeners();
+  }
+
+  /// Lessons, XP and puzzle progress, for syncing with the account.
+  SyncedProgress get progress => SyncedProgress(
+    lessonXp: _lessonXp,
+    completedLessons: Set<String>.of(_completedLessons),
+    puzzleRating: _puzzleRating,
+    puzzlesSolved: _puzzlesSolved,
+    puzzleIndex: _puzzleIndex,
+  );
+
+  /// Replaces local progress with [p] (after merging with the account).
+  void applyProgress(SyncedProgress p) {
+    if (p == progress) return;
+    _lessonXp = p.lessonXp;
+    _completedLessons
+      ..clear()
+      ..addAll(p.completedLessons);
+    _puzzleRating = p.puzzleRating;
+    _puzzlesSolved = p.puzzlesSolved;
+    _puzzleIndex = p.puzzleIndex;
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------- persistence
+
+  static const String _prefsKey = 'app_settings_v1';
+  SharedPreferences? _prefs;
+
+  /// Loads saved settings and saves every later change on this device.
+  Future<void> attachStorage(SharedPreferences prefs) async {
+    _prefs = prefs;
+    final String? raw = prefs.getString(_prefsKey);
+    if (raw != null) {
+      try {
+        _restore(jsonDecode(raw) as Map<String, dynamic>);
+      } catch (e) {
+        debugPrint('Saved settings unreadable: $e');
+      }
+    }
+    addListener(_save);
+    notifyListeners();
+  }
+
+  T _enum<T extends Enum>(List<T> values, Object? name, T fallback) =>
+      values.where((v) => v.name == name).firstOrNull ?? fallback;
+
+  void _restore(Map<String, dynamic> m) {
+    _locale = _enum(AppLocale.values, m['locale'], _locale);
+    _themeMode = _enum(ThemeMode.values, m['themeMode'], _themeMode);
+    _boardTheme = _enum(BoardThemeType.values, m['boardTheme'], _boardTheme);
+    _experienceLevel = _enum(
+      ExperienceLevel.values,
+      m['experience'],
+      _experienceLevel,
+    );
+    _aiDifficulty = _enum(
+      AiDifficultyLevel.values,
+      m['aiDifficulty'],
+      _aiDifficulty,
+    );
+    _soundEffects = (m['sound'] as bool?) ?? _soundEffects;
+    _backgroundMusic = (m['music'] as bool?) ?? _backgroundMusic;
+    _vibration = (m['vibration'] as bool?) ?? _vibration;
+    _onboarded = (m['onboarded'] as bool?) ?? _onboarded;
+    _notificationsEnabled =
+        (m['notifications'] as bool?) ?? _notificationsEnabled;
+    if (m['progress'] is Map) {
+      final SyncedProgress p = SyncedProgress.fromMap(
+        (m['progress'] as Map).cast<String, dynamic>(),
+      );
+      _lessonXp = p.lessonXp;
+      _completedLessons
+        ..clear()
+        ..addAll(p.completedLessons);
+      _puzzleRating = p.puzzleRating;
+      _puzzlesSolved = p.puzzlesSolved;
+      _puzzleIndex = p.puzzleIndex;
+    }
+  }
+
+  void _save() {
+    final SharedPreferences? prefs = _prefs;
+    if (prefs == null) return;
+    prefs.setString(
+      _prefsKey,
+      jsonEncode(<String, dynamic>{
+        'locale': _locale.name,
+        'themeMode': _themeMode.name,
+        'boardTheme': _boardTheme.name,
+        'experience': _experienceLevel.name,
+        'aiDifficulty': _aiDifficulty.name,
+        'sound': _soundEffects,
+        'music': _backgroundMusic,
+        'vibration': _vibration,
+        'onboarded': _onboarded,
+        'notifications': _notificationsEnabled,
+        'progress': progress.toMap(),
+      }),
+    );
+  }
+
+  bool _onboarded = false;
+
+  /// The player went through the welcome screens once.
+  bool get onboarded => _onboarded;
+
+  void setOnboarded(bool value) {
+    if (_onboarded == value) return;
+    _onboarded = value;
+    notifyListeners();
+  }
+
+  bool _notificationsEnabled = true;
+  bool get notificationsEnabled => _notificationsEnabled;
+
+  void setNotificationsEnabled(bool value) {
+    if (_notificationsEnabled == value) return;
+    _notificationsEnabled = value;
     notifyListeners();
   }
 

@@ -3,11 +3,17 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/localization/online_strings.dart';
+import '../../core/online/online_models.dart';
+import '../../core/online/online_service.dart';
 import '../../core/state/app_settings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/brutalist_widgets.dart';
 import '../../core/widgets/chess_artwork.dart';
+import '../online/friends_screen.dart';
+import '../online/online_lobby_screen.dart';
+import '../online/online_match_screen.dart';
 import 'live_match_screens.dart';
 
 /// Slide 4 — Screen 10: Choose Game Mode (`ONLINE MATCH`, `PLAY WITH FRIEND`, `AI MATCH`, `LOCAL PASS & PLAY`).
@@ -38,7 +44,7 @@ class ChooseGameModeScreen extends StatelessWidget {
         onTap: () {
           settings.setGameMode(GameModeType.online);
           Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const MatchmakingScreen()),
+            MaterialPageRoute<void>(builder: (_) => const OnlineLobbyScreen()),
           );
         },
       ),
@@ -49,8 +55,13 @@ class ChooseGameModeScreen extends StatelessWidget {
         desc: s.playWithFriendDesc,
         onTap: () {
           settings.setGameMode(GameModeType.friend);
+          final OnlineService online = OnlineScope.read(context);
           Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const MatchmakingScreen()),
+            MaterialPageRoute<void>(
+              builder: (_) => online.isSignedIn
+                  ? const FriendsScreen()
+                  : const LiveMatchScreen(mode: GameModeType.friend),
+            ),
           );
         },
       ),
@@ -430,7 +441,11 @@ class AiDifficultyScreen extends StatelessWidget {
 
 /// Slide 4 — Screen 12: Matchmaking Orbital Radar (`SEARCHING FOR OPPONENT`).
 class MatchmakingScreen extends StatefulWidget {
-  const MatchmakingScreen({super.key});
+  const MatchmakingScreen({super.key, this.timeControl});
+
+  /// Searches the real queue for this clock. Without it (no server) the
+  /// screen is a preview that starts a game against the AI.
+  final TimeControl? timeControl;
 
   @override
   State<MatchmakingScreen> createState() => _MatchmakingScreenState();
@@ -443,8 +458,12 @@ class _MatchmakingScreenState extends State<MatchmakingScreen>
     duration: const Duration(seconds: 6),
   )..repeat();
 
-  final ValueNotifier<int> _seconds = ValueNotifier<int>(18);
+  final ValueNotifier<int> _seconds = ValueNotifier<int>(0);
   Timer? _clockTimer;
+  OnlineService? _service;
+  bool _searching = false;
+
+  bool get _real => widget.timeControl != null;
 
   @override
   void initState() {
@@ -455,7 +474,46 @@ class _MatchmakingScreenState extends State<MatchmakingScreen>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_real && _service == null) {
+      _service = OnlineScope.read(context);
+      _search();
+    }
+  }
+
+  Future<void> _search() async {
+    final OnlineService svc = _service!;
+    _searching = true;
+    try {
+      final String? id = await svc.findMatch(widget.timeControl!);
+      if (!mounted || id == null) return;
+      _searching = false;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => OnlineMatchScreen(gameId: id),
+        ),
+      );
+    } on OnlineException catch (e) {
+      if (!mounted) return;
+      _searching = false;
+      final String msg = context.strings.online.error(e.code);
+      Navigator.of(context).pop();
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(msg)));
+    }
+  }
+
+  void _cancel() {
+    if (_real) _service?.cancelMatchmaking();
+    _searching = false;
+    Navigator.of(context).pop();
+  }
+
+  @override
   void dispose() {
+    if (_searching) _service?.cancelMatchmaking();
     _radarCtrl.dispose();
     _clockTimer?.cancel();
     _seconds.dispose();
@@ -472,6 +530,7 @@ class _MatchmakingScreenState extends State<MatchmakingScreen>
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = context.strings;
+    final int? myRating = _real ? context.online.profile?.rating : null;
 
     return Scaffold(
       backgroundColor: p.background,
@@ -516,13 +575,15 @@ class _MatchmakingScreenState extends State<MatchmakingScreen>
                     // Orbital Radar with central black pawn and 4 orbiting white pawns
                     Expanded(
                       child: GestureDetector(
-                        onTap: () {
-                          Navigator.of(context).pushReplacement(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const LiveMatchScreen(),
-                            ),
-                          );
-                        },
+                        onTap: _real
+                            ? null
+                            : () {
+                                Navigator.of(context).pushReplacement(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const LiveMatchScreen(),
+                                  ),
+                                );
+                              },
                         child: AnimatedBuilder(
                           animation: _radarCtrl,
                           builder: (context, _) {
@@ -638,7 +699,7 @@ class _MatchmakingScreenState extends State<MatchmakingScreen>
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                         Text(
-                                          '1426',
+                                          '${myRating ?? 1426}',
                                           style: AppTypography.display(
                                             size: 28,
                                             color: p.textPrimary,
@@ -687,14 +748,16 @@ class _MatchmakingScreenState extends State<MatchmakingScreen>
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    '1400 - 1600',
+                                    myRating == null
+                                        ? '1400 - 1600'
+                                        : '${myRating - 200} - ${myRating + 200}',
                                     style: AppTypography.display(
                                       size: 24,
                                       color: p.textPrimary,
                                     ),
                                   ),
                                   Text(
-                                    '±100',
+                                    widget.timeControl?.key ?? '±100',
                                     style: AppTypography.body(
                                       size: 10.5,
                                       color: p.textSecondary,
@@ -715,22 +778,24 @@ class _MatchmakingScreenState extends State<MatchmakingScreen>
                             label: s.cancelSearch,
                             outlined: true,
                             showArrow: false,
-                            onPressed: () => Navigator.of(context).pop(),
+                            onPressed: _cancel,
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: BrutalistButton(
-                            label: s.liveMatch,
-                            onPressed: () {
-                              Navigator.of(context).pushReplacement(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => const LiveMatchScreen(),
-                                ),
-                              );
-                            },
+                        if (!_real) ...[
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: BrutalistButton(
+                              label: s.liveMatch,
+                              onPressed: () {
+                                Navigator.of(context).pushReplacement(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const LiveMatchScreen(),
+                                  ),
+                                );
+                              },
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ],
