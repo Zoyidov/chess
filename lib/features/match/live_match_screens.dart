@@ -6,7 +6,10 @@ import '../../core/chess/chess_ai.dart';
 import '../../core/chess/chess_game.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/localization/online_strings.dart';
+import '../../core/localization/stats_strings.dart';
 import '../../core/state/app_settings.dart';
+import '../../core/stats/game_history.dart';
+import '../../core/stats/game_record.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/brutalist_widgets.dart';
@@ -113,15 +116,20 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
     if (widget.controller != null) {
       _controller = widget.controller;
     } else {
-      final GameModeType mode = widget.mode ?? settings.gameMode;
+      // Online games have a screen of their own. Here a game is against
+      // the AI unless two people share this device: pass and play, or a
+      // friend game opened without an account. A mode left over in settings
+      // from another menu never turns an AI game into a two-player one.
+      final GameModeType asked = widget.mode ?? settings.gameMode;
+      final GameModeType mode = switch (asked) {
+        GameModeType.localPassPlay => GameModeType.localPassPlay,
+        GameModeType.friend when widget.mode == GameModeType.friend =>
+          GameModeType.friend,
+        _ => GameModeType.ai,
+      };
       _controller = MatchController(
         mode: mode,
-        // Online play has no server yet: it uses a medium AI opponent.
-        aiLevel:
-            widget.aiLevel ??
-            (mode == GameModeType.online
-                ? AiDifficultyLevel.medium
-                : settings.aiDifficulty),
+        aiLevel: widget.aiLevel ?? settings.aiDifficulty,
       );
       _ownsController = true;
     }
@@ -140,6 +148,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
     setState(() {});
     if (c.isOver && !_resultShown) {
       _resultShown = true;
+      _record();
       Future<void>.delayed(const Duration(milliseconds: 1200), () {
         if (!mounted || !c.isOver) {
           _resultShown = false;
@@ -150,6 +159,35 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
     } else if (!c.isOver) {
       _resultShown = false;
     }
+  }
+
+  bool _recorded = false;
+
+  /// Saves the finished game to the player's history (once).
+  void _record() {
+    final GameResult? r = c.result;
+    if (_recorded || r == null || c.game.moves.isEmpty) return;
+    final GameHistory? history = GameHistoryScope.read(context);
+    if (history == null) return;
+    _recorded = true;
+    final DateTime now = DateTime.now();
+    final bool ai = c.vsAi;
+    history.recordLocal(
+      GameRecord(
+        id: 'local-${now.microsecondsSinceEpoch}',
+        kind: ai ? GameKind.ai : GameKind.local,
+        playedAt: now,
+        moves: <String>[for (final m in c.game.moves) m.move.uci],
+        outcome: r.outcome,
+        reason: r.reason,
+        opponentName: ai
+            ? aiLevelName(context.strings, c.aiLevel)
+            : context.strings.stats.passAndPlay,
+        mySide: ai ? c.humanSide : null,
+        myOutcome: ai ? outcomeForSide(r, c.humanSide) : null,
+        aiLevel: ai ? c.aiLevel.name : null,
+      ),
+    );
   }
 
   String _name(PieceSide side) {
@@ -803,26 +841,20 @@ class MoveHistoryTable extends StatelessWidget {
   }
 }
 
-/// Sample game shown when Analysis is opened outside a live match.
-ChessGame sampleAnalysisGame() => ChessGame.fromMoves(const [
-  'e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6', 'd3', 'd6', 'c3', 'Be7', //
-  'O-O', 'O-O', 'Re1', 'a6', 'Bb3', 'b5', 'Nbd2', 'Re8',
-]);
-
 /// Slide 5 — Screen 14: Game Analysis with engine evaluation, best move
 /// and a navigable move history.
 class GameAnalysisScreen extends StatefulWidget {
-  const GameAnalysisScreen({super.key, this.game});
+  const GameAnalysisScreen({super.key, required this.game});
 
-  /// The game to review; a sample game when null.
-  final ChessGame? game;
+  /// The game to review.
+  final ChessGame game;
 
   @override
   State<GameAnalysisScreen> createState() => _GameAnalysisScreenState();
 }
 
 class _GameAnalysisScreenState extends State<GameAnalysisScreen> {
-  late final ChessGame _game = widget.game ?? sampleAnalysisGame();
+  late final ChessGame _game = widget.game;
   late int _ply = _game.moves.length;
   String? _bestUci;
   int? _scoreWhite;
@@ -1139,39 +1171,14 @@ class _GameAnalysisScreenState extends State<GameAnalysisScreen> {
 
 /// Slide 5 — Screen 15: Match Finished with the real result.
 class MatchFinishedScreen extends StatelessWidget {
-  const MatchFinishedScreen({super.key, this.summary});
+  const MatchFinishedScreen({super.key, required this.summary});
 
-  /// Null shows a sample win (design preview).
-  final MatchSummary? summary;
-
-  MatchSummary _sample(AppStrings s) {
-    final ChessGame g = ChessGame.fromMoves(const [
-      'e4',
-      'e5',
-      'Bc4',
-      'Nc6',
-      'Qh5',
-      'Nf6',
-      'Qxf7#',
-    ]);
-    return MatchSummary(
-      result: g.result!,
-      game: g,
-      mode: GameModeType.ai,
-      aiLevel: AiDifficultyLevel.medium,
-      whiteName: s.you,
-      blackName: s.aiOpponent,
-      whiteTimeLeft: const Duration(minutes: 9, seconds: 12),
-      blackTimeLeft: const Duration(minutes: 9, seconds: 40),
-      humanSide: PieceSide.white,
-    );
-  }
-
+  final MatchSummary summary;
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = context.strings;
-    final MatchSummary sum = summary ?? _sample(s);
+    final MatchSummary sum = summary;
     final GameResult r = sum.result;
     final PieceSide? human = sum.humanSide;
 
@@ -1316,7 +1323,8 @@ class MatchFinishedScreen extends StatelessWidget {
                           child: _StatCard(
                             label: s.reasonLabel,
                             value: endReasonName(s, r.reason),
-                            caption: sum.caption ??
+                            caption:
+                                sum.caption ??
                                 (sum.mode == GameModeType.ai ||
                                         sum.mode == GameModeType.online
                                     ? '${s.aiOpponent} · ${aiLevelName(s, sum.aiLevel)}'

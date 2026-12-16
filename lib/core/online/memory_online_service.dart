@@ -109,7 +109,10 @@ class MemoryOnlineService extends OnlineService {
 
   void _signIn(String uid, {String? name}) {
     if (backend.users[uid] == null) backend.addPlayer(uid, name ?? uid);
-    _user = OnlineUser(uid: uid, displayName: backend.profile(uid)!.displayName);
+    _user = OnlineUser(
+      uid: uid,
+      displayName: backend.profile(uid)!.displayName,
+    );
     notifyListeners();
   }
 
@@ -482,6 +485,9 @@ class _MemoryPhone implements PhoneVerification {
     if (smsCode != '123456') {
       throw const OnlineException('invalid-verification-code');
     }
-    service._signIn('p:$phone', name: 'Player ${phone.substring(phone.length - 4)}');
+    service._signIn(
+      'p:$phone',
+      name: 'Player ${phone.substring(phone.length - 4)}',
+    );
   }
 }

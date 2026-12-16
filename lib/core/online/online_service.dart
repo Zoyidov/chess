@@ -14,7 +14,8 @@ class OnlineException implements Exception {
   final String? detail;
 
   @override
-  String toString() => 'OnlineException($code${detail == null ? '' : ': $detail'})';
+  String toString() =>
+      'OnlineException($code${detail == null ? '' : ': $detail'})';
 }
 
 /// A phone sign-in waiting for the SMS code.
@@ -82,11 +83,7 @@ abstract class OnlineService extends ChangeNotifier {
   /// The player's last finished games, newest first.
   Future<List<OnlineGameData>> recentGames({int limit = 30});
 
-  Future<void> sendMove(
-    OnlineGameData game,
-    String uci, {
-    GameResult? result,
-  });
+  Future<void> sendMove(OnlineGameData game, String uci, {GameResult? result});
   Future<void> resign(OnlineGameData game);
   Future<void> offerDraw(OnlineGameData game);
   Future<void> answerDraw(OnlineGameData game, bool accept);
@@ -172,8 +169,11 @@ class OfflineOnlineService extends OnlineService {
   @override
   Future<List<OnlineGameData>> recentGames({int limit = 30}) async => const [];
   @override
-  Future<void> sendMove(OnlineGameData g, String uci, {GameResult? result}) async =>
-      _no();
+  Future<void> sendMove(
+    OnlineGameData g,
+    String uci, {
+    GameResult? result,
+  }) async => _no();
   @override
   Future<void> resign(OnlineGameData game) async => _no();
   @override
@@ -201,8 +201,11 @@ class OfflineOnlineService extends OnlineService {
   @override
   Future<void> removeFriend(String uid) async => _no();
   @override
-  Future<String> challenge(String uid, TimeControl tc, {bool rated = false}) async =>
-      _no();
+  Future<String> challenge(
+    String uid,
+    TimeControl tc, {
+    bool rated = false,
+  }) async => _no();
   @override
   Future<void> acceptChallenge(OnlineGameData game) async => _no();
   @override
@@ -224,15 +227,15 @@ class OnlineScope extends InheritedNotifier<OnlineService> {
   }) : super(notifier: service);
 
   static OnlineService of(BuildContext context) {
-    final OnlineScope? scope =
-        context.dependOnInheritedWidgetOfExactType<OnlineScope>();
+    final OnlineScope? scope = context
+        .dependOnInheritedWidgetOfExactType<OnlineScope>();
     return scope?.notifier ?? _offline;
   }
 
   /// Reads the service without rebuilding when it changes.
   static OnlineService read(BuildContext context) {
-    final OnlineScope? scope =
-        context.getInheritedWidgetOfExactType<OnlineScope>();
+    final OnlineScope? scope = context
+        .getInheritedWidgetOfExactType<OnlineScope>();
     return scope?.notifier ?? _offline;
   }
 

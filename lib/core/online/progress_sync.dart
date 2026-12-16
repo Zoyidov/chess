@@ -39,8 +39,9 @@ class ProgressSync {
     try {
       final SyncedProgress? remote = await service.loadProgress();
       if (service.user?.uid != uid) return;
-      final SyncedProgress merged =
-          remote == null ? settings.progress : remote.merge(settings.progress);
+      final SyncedProgress merged = remote == null
+          ? settings.progress
+          : remote.merge(settings.progress);
       settings.applyProgress(merged);
       if (merged != remote) await service.saveProgress(merged);
       _lastSaved = merged;

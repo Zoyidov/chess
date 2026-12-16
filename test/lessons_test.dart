@@ -84,23 +84,25 @@ void main() {
   });
 
   Widget host(AppSettingsController c, Widget home) => AppSettingsScope(
-        controller: c,
-        child: MaterialApp(theme: AppTheme.light(), home: home),
-      );
+    controller: c,
+    child: MaterialApp(theme: AppTheme.light(), home: home),
+  );
 
   Future<void> tapSquare(WidgetTester tester, int sq, bool flipped) async {
     final Rect r = tester.getRect(find.byKey(const ValueKey('board-surface')));
     final double cell = (r.width - 3) / 8;
     final int i = flipped ? 63 - sq : sq;
     await tester.tapAt(
-      r.topLeft + Offset(1.5 + (i % 8 + 0.5) * cell, 1.5 + (i ~/ 8 + 0.5) * cell),
+      r.topLeft +
+          Offset(1.5 + (i % 8 + 0.5) * cell, 1.5 + (i ~/ 8 + 0.5) * cell),
     );
     await tester.pump();
   }
 
   for (final Lesson lesson in kLessons) {
-    testWidgets('lesson ${lesson.id} can be played to the end',
-        (WidgetTester tester) async {
+    testWidgets('lesson ${lesson.id} can be played to the end', (
+      WidgetTester tester,
+    ) async {
       await tester.binding.setSurfaceSize(const Size(390, 844));
       final AppSettingsController c = AppSettingsController();
       await tester.pumpWidget(host(c, LessonPlayerScreen(lesson: lesson)));

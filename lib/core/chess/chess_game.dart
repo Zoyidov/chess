@@ -25,24 +25,24 @@ class GameResult {
   final GameEndReason reason;
 
   PieceSide? get winner => switch (outcome) {
-        GameOutcome.whiteWins => PieceSide.white,
-        GameOutcome.blackWins => PieceSide.black,
-        GameOutcome.draw => null,
-      };
+    GameOutcome.whiteWins => PieceSide.white,
+    GameOutcome.blackWins => PieceSide.black,
+    GameOutcome.draw => null,
+  };
 
   bool get isDraw => outcome == GameOutcome.draw;
 
   /// `1-0`, `0-1` or `1/2-1/2`.
   String get score => switch (outcome) {
-        GameOutcome.whiteWins => '1-0',
-        GameOutcome.blackWins => '0-1',
-        GameOutcome.draw => '1/2-1/2',
-      };
+    GameOutcome.whiteWins => '1-0',
+    GameOutcome.blackWins => '0-1',
+    GameOutcome.draw => '1/2-1/2',
+  };
 
   static GameResult winFor(PieceSide side, GameEndReason reason) => GameResult(
-        side == PieceSide.white ? GameOutcome.whiteWins : GameOutcome.blackWins,
-        reason,
-      );
+    side == PieceSide.white ? GameOutcome.whiteWins : GameOutcome.blackWins,
+    reason,
+  );
 }
 
 /// A move that was played, with its notation and the position it led to.
@@ -64,8 +64,8 @@ class PlayedMove {
 
 class ChessGame {
   ChessGame({String fen = kStartFen})
-      : _positions = <ChessPosition>[ChessPosition.fromFen(fen)],
-        startFen = fen;
+    : _positions = <ChessPosition>[ChessPosition.fromFen(fen)],
+      startFen = fen;
 
   /// Builds a game by replaying moves in SAN or UCI from [fen].
   /// Throws [ArgumentError] if a move is illegal.

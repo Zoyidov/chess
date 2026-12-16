@@ -156,11 +156,7 @@ class OnlineStrings {
       en: 'Check your internet connection.',
     ),
     'unavailable' => offlineMode,
-    'not-found' => _p(
-      uz: 'Topilmadi.',
-      ru: 'Не найдено.',
-      en: 'Not found.',
-    ),
+    'not-found' => _p(uz: 'Topilmadi.', ru: 'Не найдено.', en: 'Not found.'),
     'self' => _p(
       uz: 'Bu sizning kodingiz.',
       ru: 'Это ваш код.',
@@ -185,8 +181,11 @@ class OnlineStrings {
       _p(uz: 'VAQT NAZORATI', ru: 'КОНТРОЛЬ ВРЕМЕНИ', en: 'TIME CONTROL');
   String get findOpponent =>
       _p(uz: 'RAQIB TOPISH', ru: 'НАЙТИ СОПЕРНИКА', en: 'FIND OPPONENT');
-  String get challengeFriend =>
-      _p(uz: 'DO‘STNI CHAQIRISH', ru: 'ВЫЗВАТЬ ДРУГА', en: 'CHALLENGE A FRIEND');
+  String get challengeFriend => _p(
+    uz: 'DO‘STNI CHAQIRISH',
+    ru: 'ВЫЗВАТЬ ДРУГА',
+    en: 'CHALLENGE A FRIEND',
+  );
   String get yourGames =>
       _p(uz: 'O‘YINLARINGIZ', ru: 'ВАШИ ПАРТИИ', en: 'YOUR GAMES');
   String get challenges =>
@@ -247,11 +246,8 @@ class OnlineStrings {
     ru: 'Вызов отклонён',
     en: 'The challenge was declined',
   );
-  String get gameMissing => _p(
-    uz: 'O‘yin topilmadi',
-    ru: 'Партия не найдена',
-    en: 'Game not found',
-  );
+  String get gameMissing =>
+      _p(uz: 'O‘yin topilmadi', ru: 'Партия не найдена', en: 'Game not found');
   String get badMoveFromServer => _p(
     uz: 'Serverdan noto‘g‘ri yurish keldi. O‘yinni qayta oching.',
     ru: 'С сервера пришёл неверный ход. Откройте партию заново.',
@@ -270,8 +266,11 @@ class OnlineStrings {
   );
   String get onlineGameCaption =>
       _p(uz: 'Onlayn o‘yin', ru: 'Онлайн-партия', en: 'Online game');
-  String get leaveGameTitle =>
-      _p(uz: 'O‘yindan chiqasizmi?', ru: 'Выйти из партии?', en: 'Leave the game?');
+  String get leaveGameTitle => _p(
+    uz: 'O‘yindan chiqasizmi?',
+    ru: 'Выйти из партии?',
+    en: 'Leave the game?',
+  );
   String get leaveGameBody => _p(
     uz: 'O‘yin davom etadi va soatingiz yuradi. Istalgan vaqtda qaytishingiz mumkin.',
     ru: 'Партия продолжится, и ваши часы будут идти. Вернуться можно в любой момент.',
@@ -316,8 +315,7 @@ class OnlineStrings {
     ru: 'Игрок с таким кодом не найден.',
     en: 'No player has this code.',
   );
-  String get requests =>
-      _p(uz: 'SO‘ROVLAR', ru: 'ЗАЯВКИ', en: 'REQUESTS');
+  String get requests => _p(uz: 'SO‘ROVLAR', ru: 'ЗАЯВКИ', en: 'REQUESTS');
   String get noFriends => _p(
     uz: 'Hali do‘stlar yo‘q. Kodingizni ulashing yoki do‘st kodini kiriting.',
     ru: 'Друзей пока нет. Поделитесь кодом или введите код друга.',
@@ -325,8 +323,11 @@ class OnlineStrings {
   );
   String get online => _p(uz: 'onlayn', ru: 'в сети', en: 'online');
   String get offline => _p(uz: 'oflayn', ru: 'не в сети', en: 'offline');
-  String get removeFriend =>
-      _p(uz: 'Do‘stlikdan chiqarish', ru: 'Удалить из друзей', en: 'Remove friend');
+  String get removeFriend => _p(
+    uz: 'Do‘stlikdan chiqarish',
+    ru: 'Удалить из друзей',
+    en: 'Remove friend',
+  );
   String get challenge => _p(uz: 'Chaqirish', ru: 'Вызвать', en: 'Challenge');
   String get challengeSent =>
       _p(uz: 'Chaqiruv yuborildi', ru: 'Вызов отправлен', en: 'Challenge sent');
@@ -350,11 +351,8 @@ class OnlineStrings {
     ru: 'Вышла новая версия',
     en: 'A new version is out',
   );
-  String get updateRequiredTitle => _p(
-    uz: 'Yangilash kerak',
-    ru: 'Нужно обновление',
-    en: 'Update required',
-  );
+  String get updateRequiredTitle =>
+      _p(uz: 'Yangilash kerak', ru: 'Нужно обновление', en: 'Update required');
   String updateBody(String version) => _p(
     uz: '$version versiyasi tayyor.',
     ru: 'Доступна версия $version.',
@@ -365,8 +363,7 @@ class OnlineStrings {
     ru: 'Эта версия больше не поддерживается. Обновите приложение, чтобы продолжить.',
     en: 'This version is no longer supported. Update the app to keep playing.',
   );
-  String get updateNow =>
-      _p(uz: 'Yangilash', ru: 'Обновить', en: 'Update');
+  String get updateNow => _p(uz: 'Yangilash', ru: 'Обновить', en: 'Update');
   String get later => _p(uz: 'Keyinroq', ru: 'Позже', en: 'Later');
 }
 

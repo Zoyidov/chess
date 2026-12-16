@@ -46,15 +46,27 @@ void main() {
 
     test('decides between required, optional and none', () {
       expect(
-        UpdateInfo.decide(current: '1.0.0', minVersion: '1.1.0', latestVersion: '1.2.0'),
+        UpdateInfo.decide(
+          current: '1.0.0',
+          minVersion: '1.1.0',
+          latestVersion: '1.2.0',
+        ),
         UpdateKind.required,
       );
       expect(
-        UpdateInfo.decide(current: '1.1.0', minVersion: '1.0.0', latestVersion: '1.2.0'),
+        UpdateInfo.decide(
+          current: '1.1.0',
+          minVersion: '1.0.0',
+          latestVersion: '1.2.0',
+        ),
         UpdateKind.optional,
       );
       expect(
-        UpdateInfo.decide(current: '1.2.0', minVersion: '', latestVersion: '1.2.0'),
+        UpdateInfo.decide(
+          current: '1.2.0',
+          minVersion: '',
+          latestVersion: '1.2.0',
+        ),
         UpdateKind.none,
       );
       expect(
@@ -275,29 +287,33 @@ void main() {
       k.dispose();
     });
 
-    test('running out of time loses; it can only be claimed after the flag',
-        () async {
-      final (String id, a, b) = await startGame();
-      final OnlineMatchController w = whiteOf(a, b);
-      final OnlineMatchController k = identical(w, a) ? b : a;
-      w.playMove(moveFor(w, 'e2e4'));
-      await settle();
-      k.playMove(moveFor(k, 'e7e5'));
-      await settle();
-      final OnlineGameData before = backend.game(id)!;
-      await expectLater(
-        (k.myUid == 'alice' ? alice : bob).claimTimeout(before),
-        throwsA(anything),
-      );
-      clock = clock.add(const Duration(minutes: 6));
-      expect(isFlagged(backend.game(id)!, clock), isTrue);
-      await (k.myUid == 'alice' ? alice : bob).claimTimeout(backend.game(id)!);
-      await settle();
-      expect(backend.game(id)!.winner, k.myUid);
-      expect(backend.game(id)!.reason, 'timeout');
-      w.dispose();
-      k.dispose();
-    });
+    test(
+      'running out of time loses; it can only be claimed after the flag',
+      () async {
+        final (String id, a, b) = await startGame();
+        final OnlineMatchController w = whiteOf(a, b);
+        final OnlineMatchController k = identical(w, a) ? b : a;
+        w.playMove(moveFor(w, 'e2e4'));
+        await settle();
+        k.playMove(moveFor(k, 'e7e5'));
+        await settle();
+        final OnlineGameData before = backend.game(id)!;
+        await expectLater(
+          (k.myUid == 'alice' ? alice : bob).claimTimeout(before),
+          throwsA(anything),
+        );
+        clock = clock.add(const Duration(minutes: 6));
+        expect(isFlagged(backend.game(id)!, clock), isTrue);
+        await (k.myUid == 'alice' ? alice : bob).claimTimeout(
+          backend.game(id)!,
+        );
+        await settle();
+        expect(backend.game(id)!.winner, k.myUid);
+        expect(backend.game(id)!.reason, 'timeout');
+        w.dispose();
+        k.dispose();
+      },
+    );
 
     test('friends: request, accept, challenge, accept the challenge', () async {
       final PlayerProfile? found = await alice.findPlayerByCode(

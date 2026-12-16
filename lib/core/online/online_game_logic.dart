@@ -123,8 +123,7 @@ Map<String, dynamic> offerDrawUpdate(String uid) => <String, dynamic>{
   'drawOffer': uid,
 };
 
-Map<String, dynamic> answerDrawUpdate(OnlineGameData g, bool accept) =>
-    accept
+Map<String, dynamic> answerDrawUpdate(OnlineGameData g, bool accept) => accept
     ? _finish(g, winner: null, reason: GameEndReason.agreement)
     : <String, dynamic>{'drawOffer': null};
 

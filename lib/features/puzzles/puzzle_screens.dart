@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../core/chess/chess_game.dart';
 import '../../core/chess/puzzles.dart';
 import '../../core/localization/app_strings.dart';
+import '../../core/localization/stats_strings.dart';
 import '../../core/state/app_settings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
@@ -21,8 +22,20 @@ class PuzzleOfTheDayScreen extends StatelessWidget {
     final p = context.palette;
     final s = context.strings;
     final settings = context.settings;
-
-    const List<String> days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    final DateTime now = DateTime.now();
+    final int dailyIdx = dailyPuzzleIndex(now);
+    final ChessPuzzle daily = kPuzzles[dailyIdx];
+    final int streak = settings.puzzleDayStreak(now);
+    final List<DateTime> days = [
+      for (int i = 6; i >= 0; i--) DateTime(now.year, now.month, now.day - i),
+    ];
+    final int? accuracy = settings.puzzleAccuracy;
+    final Duration? avgTime = settings.puzzleAverageTime;
+    void openDaily() => Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ActivePuzzleScreen(puzzleIndex: dailyIdx),
+      ),
+    );
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -92,24 +105,19 @@ class PuzzleOfTheDayScreen extends StatelessWidget {
             ),
             const SizedBox(height: 12),
 
-            // Dark Featured Card (`MAY 12 MONDAY`, `TODAY'S PUZZLE`, `Medium`, Mini Board)
+            // Today's puzzle: the same one for everyone on this date.
             BrutalistCard(
+              key: const ValueKey('puzzle-of-day'),
               inverted: true,
               padding: const EdgeInsets.all(14),
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const ActivePuzzleScreen(),
-                  ),
-                );
-              },
+              onTap: openDaily,
               child: Row(
                 children: [
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        s.may,
+                        s.stats.monthShort(now),
                         style: AppTypography.body(
                           size: 10,
                           weight: 600,
@@ -117,7 +125,7 @@ class PuzzleOfTheDayScreen extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '12',
+                        '${now.day}',
                         style: AppTypography.display(
                           size: 46,
                           height: 0.92,
@@ -125,7 +133,7 @@ class PuzzleOfTheDayScreen extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        s.monday,
+                        s.stats.weekday(now),
                         style: AppTypography.body(
                           size: 9,
                           color: p.heroTextSecondary,
@@ -139,7 +147,7 @@ class PuzzleOfTheDayScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          s.todaysPuzzle,
+                          s.stats.mateIn(daily.mateIn),
                           style: AppTypography.body(
                             size: 10,
                             weight: 700,
@@ -148,7 +156,10 @@ class PuzzleOfTheDayScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          s.todaysPuzzleDesc,
+                          s.stats.mateInDesc(
+                            daily.sideToMove == PieceSide.white,
+                            daily.rating,
+                          ),
                           style: AppTypography.body(
                             size: 10.5,
                             color: p.heroTextSecondary,
@@ -164,7 +175,7 @@ class PuzzleOfTheDayScreen extends StatelessWidget {
                             ),
                             const SizedBox(width: 4),
                             Text(
-                              s.medium,
+                              puzzleDifficultyName(s, daily.difficulty),
                               style: AppTypography.body(
                                 size: 10.5,
                                 weight: 600,
@@ -177,7 +188,11 @@ class PuzzleOfTheDayScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  MiniChessBoard(size: 74, boardTheme: settings.boardTheme),
+                  MiniChessBoard(
+                    size: 74,
+                    boardTheme: settings.boardTheme,
+                    board: ChessPosition.fromFen(daily.fen).board,
+                  ),
                 ],
               ),
             ),
@@ -199,7 +214,8 @@ class PuzzleOfTheDayScreen extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          '12',
+                          '$streak',
+                          key: const ValueKey('puzzle-streak'),
                           style: AppTypography.display(
                             size: 24,
                             height: 1.0,
@@ -224,7 +240,7 @@ class PuzzleOfTheDayScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          s.keepItUp,
+                          streak > 0 ? s.keepItUp : s.stats.startStreak,
                           style: AppTypography.body(
                             size: 13.5,
                             weight: 700,
@@ -243,7 +259,9 @@ class PuzzleOfTheDayScreen extends StatelessWidget {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: List.generate(days.length, (i) {
-                            final bool checked = i < 5;
+                            final bool checked = settings.solvedPuzzleOn(
+                              days[i],
+                            );
                             return Column(
                               children: [
                                 Container(
@@ -271,7 +289,7 @@ class PuzzleOfTheDayScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 3),
                                 Text(
-                                  days[i],
+                                  s.stats.weekday(days[i]).substring(0, 1),
                                   style: AppTypography.body(
                                     size: 8.5,
                                     color: p.textSecondary,
@@ -307,8 +325,14 @@ class PuzzleOfTheDayScreen extends StatelessWidget {
                     value: '${context.settings.puzzlesSolved}',
                     label: s.solved,
                   ),
-                  _PuzzleStatCell(value: '85%', label: s.accuracy),
-                  _PuzzleStatCell(value: '12:45', label: s.avgTime),
+                  _PuzzleStatCell(
+                    value: accuracy == null ? '—' : '$accuracy%',
+                    label: s.accuracy,
+                  ),
+                  _PuzzleStatCell(
+                    value: avgTime == null ? '—' : _puzzleClock(avgTime),
+                    label: s.avgTime,
+                  ),
                   _PuzzleStatCell(
                     value: '${context.settings.puzzleRating}',
                     label: s.ratingLabel,
@@ -521,7 +545,12 @@ class _ActivePuzzleScreenState extends State<ActivePuzzleScreen> {
       hints: _s.hintsUsed,
     );
     final int ratingBefore = settings.puzzleRating;
-    settings.recordPuzzleSolved(gain);
+    settings.recordPuzzleSolved(
+      gain,
+      time: _watch.elapsed,
+      moves: _s.movesMade,
+      mistakes: _s.mistakes,
+    );
     settings.setPuzzleIndex((_index + 1) % kPuzzles.length);
     final PuzzleResult result = PuzzleResult(
       puzzle: _s.puzzle,
@@ -857,29 +886,17 @@ class PuzzleResult {
 
 /// Slide 7 — Screen 21: Puzzle Complete (`WELL DONE!`).
 class PuzzleCompleteScreen extends StatelessWidget {
-  const PuzzleCompleteScreen({super.key, this.result});
+  const PuzzleCompleteScreen({super.key, required this.result});
 
-  /// The solved puzzle; a sample result is shown when null (design preview).
-  final PuzzleResult? result;
+  /// The solved puzzle.
+  final PuzzleResult result;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = context.strings;
     final settings = context.settings;
-    final PuzzleResult r =
-        result ??
-        PuzzleResult(
-          puzzle: kPuzzles.first,
-          time: const Duration(seconds: 48),
-          movesMade: 1,
-          mistakes: 0,
-          hintsUsed: 0,
-          firstMove: 'Rd8#',
-          ratingBefore: settings.puzzleRating,
-          ratingGain: 18,
-          nextIndex: settings.puzzleIndex,
-        );
+    final PuzzleResult r = result;
 
     return Scaffold(
       backgroundColor: p.background,

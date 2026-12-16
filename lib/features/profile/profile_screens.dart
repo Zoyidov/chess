@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/app_runtime.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/localization/online_strings.dart';
+import '../../core/localization/stats_strings.dart';
 import '../../core/online/online_models.dart';
 import '../../core/online/online_service.dart';
 import '../../core/state/app_settings.dart';
+import '../../core/stats/player_stats.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/brutalist_widgets.dart';
@@ -16,7 +19,7 @@ import '../online/friends_screen.dart';
 import '../online/online_history_screen.dart';
 import '../onboarding/splash_screen.dart';
 
-/// Slide 10 — Screen 28: Profile (`Daniel Kim`, `RAPID RATING 1460`, `PLAY STYLE`, `ACHIEVEMENTS`).
+/// Slide 10 — Screen 28: Profile with the player's real rating and stats.
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
@@ -28,7 +31,14 @@ class ProfileScreen extends StatelessWidget {
     final settings = context.settings;
     final OnlineService svc = OnlineScope.of(context);
     final PlayerProfile? me = svc.profile;
-    String stat(int? v) => v == null ? '—' : '$v';
+    final PlayerStats st = PlayerStats.of(context);
+    final OpeningStat? fav = st.favoriteOpening;
+    final (int wg, int ww, _, _) = st.asSide(PieceSide.white);
+    final (int bg, int bw, _, _) = st.asSide(PieceSide.black);
+    final List<Achievement> badges = [
+      ...st.achievements.where((a) => a.earned),
+      ...st.achievements.where((a) => !a.earned),
+    ].take(4).toList();
 
     return SafeArea(
       child: Column(
@@ -56,10 +66,7 @@ class ProfileScreen extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      PlayerAvatar(
-                        initials: me?.initials ?? '?',
-                        size: 64,
-                      ),
+                      PlayerAvatar(initials: me?.initials ?? '?', size: 64),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -143,8 +150,8 @@ class ProfileScreen extends StatelessWidget {
                           ],
                         ),
                       ),
-                      const SculptedChessPiece(
-                        type: ChessPieceType.king,
+                      SculptedChessPiece(
+                        type: rankPiece(rankTier(me?.rating ?? 0)),
                         side: PieceSide.black,
                         size: 74,
                       ),
@@ -183,7 +190,7 @@ class ProfileScreen extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(
-                              me == null ? '—' : '${me.winRate}%',
+                              st.decided.isEmpty ? '—' : '${st.winRate}%',
                               style: AppTypography.display(
                                 size: 28,
                                 color: p.heroTextPrimary,
@@ -211,18 +218,34 @@ class ProfileScreen extends StatelessWidget {
                     ),
                     child: Row(
                       children: [
-                        _ProfileStat(label: s.gamesCaps, val: stat(me?.gamesPlayed), color: p.textPrimary),
-                        _ProfileStat(label: s.winsTab, val: stat(me?.wins), color: p.positive),
-                        _ProfileStat(label: s.lossesTab, val: stat(me?.losses), color: p.negative),
-                        _ProfileStat(label: s.drawsTab, val: stat(me?.draws), color: p.textPrimary),
+                        _ProfileStat(
+                          label: s.gamesCaps,
+                          val: '${st.gamesPlayed}',
+                          color: p.textPrimary,
+                        ),
+                        _ProfileStat(
+                          label: s.winsTab,
+                          val: '${st.wins}',
+                          color: p.positive,
+                        ),
+                        _ProfileStat(
+                          label: s.lossesTab,
+                          val: '${st.losses}',
+                          color: p.negative,
+                        ),
+                        _ProfileStat(
+                          label: s.drawsTab,
+                          val: '${st.draws}',
+                          color: p.textPrimary,
+                        ),
                       ],
                     ),
                   ),
-                  if (me != null) ...[
+                  if (st.games.isNotEmpty || me != null) ...[
                     const SizedBox(height: 10),
                     BrutalistButton(
                       key: const ValueKey('online-history'),
-                      label: o.history,
+                      label: s.gameHistory,
                       outlined: true,
                       height: 40,
                       onPressed: () => Navigator.of(context).push(
@@ -244,7 +267,7 @@ class ProfileScreen extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                s.playStyle,
+                                s.stats.sidesTitle,
                                 style: AppTypography.body(
                                   size: 9.5,
                                   weight: 700,
@@ -252,9 +275,21 @@ class ProfileScreen extends StatelessWidget {
                                 ),
                               ),
                               const SizedBox(height: 10),
-                              _StyleBar(label: s.aggressive, pct: 0.72),
-                              _StyleBar(label: s.strategic, pct: 0.65),
-                              _StyleBar(label: s.defensive, pct: 0.48),
+                              _StyleBar(
+                                label: s.stats.asWhite,
+                                pct: wg == 0 ? 0 : ww / wg,
+                              ),
+                              _StyleBar(
+                                label: s.stats.asBlack,
+                                pct: bg == 0 ? 0 : bw / bg,
+                              ),
+                              Text(
+                                s.stats.winRateOf(st.winRate),
+                                style: AppTypography.body(
+                                  size: 9.5,
+                                  color: p.textSecondary,
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -276,7 +311,10 @@ class ProfileScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                s.sicilianDefense,
+                                fav?.name ?? s.stats.noOpening,
+                                key: const ValueKey('profile-opening'),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                                 style: AppTypography.body(
                                   size: 12.5,
                                   weight: 700,
@@ -302,7 +340,7 @@ class ProfileScreen extends StatelessWidget {
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                         Text(
-                                          '62%',
+                                          fav == null ? '—' : '${fav.winRate}%',
                                           style: AppTypography.display(
                                             size: 22,
                                             color: p.textPrimary,
@@ -326,7 +364,7 @@ class ProfileScreen extends StatelessWidget {
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                         Text(
-                                          '128',
+                                          fav == null ? '—' : '${fav.games}',
                                           style: AppTypography.display(
                                             size: 22,
                                             color: p.textPrimary,
@@ -397,11 +435,15 @@ class ProfileScreen extends StatelessWidget {
                     },
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: const [
-                        _MiniBadge(icon: Icons.emoji_events, label: 'First Win', unlocked: true),
-                        _MiniBadge(icon: Icons.local_fire_department, label: '10 Streak', unlocked: true),
-                        _MiniBadge(icon: Icons.extension, label: '100', unlocked: true),
-                        _MiniBadge(icon: Icons.star_border, label: 'Rising Star', unlocked: false),
+                      children: [
+                        for (final Achievement a in badges)
+                          Expanded(
+                            child: _MiniBadge(
+                              icon: a.icon,
+                              label: s.stats.achievementName(a.id),
+                              unlocked: a.earned,
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -438,10 +480,7 @@ class _ProfileStat extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: 2),
-          Text(
-            val,
-            style: AppTypography.display(size: 24, color: color),
-          ),
+          Text(val, style: AppTypography.display(size: 24, color: color)),
         ],
       ),
     );
@@ -529,10 +568,10 @@ class _MiniBadge extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           label,
-          style: AppTypography.body(
-            size: 8.5,
-            color: p.heroTextSecondary,
-          ),
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: AppTypography.body(size: 8.5, color: p.heroTextSecondary),
         ),
       ],
     );
@@ -548,14 +587,29 @@ class AchievementsScreen extends StatefulWidget {
 }
 
 class _AchievementsScreenState extends State<AchievementsScreen> {
-  int _tab = 0;
-
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = context.strings;
+    final List<Achievement> all = PlayerStats.of(context).achievements;
+    final int earned = all.where((a) => a.earned).length;
 
-    final List<String> tabs = [s.badgesTab, s.titlesTab, s.milestonesTab];
+    Widget category(int c, String title) {
+      final List<Achievement> items = all
+          .where((a) => a.category == c)
+          .toList();
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: _AchievementCategory(
+          title: title,
+          count: '${items.where((a) => a.earned).length} / ${items.length}',
+          items: [
+            for (final Achievement a in items)
+              (s.stats.achievementName(a.id), a.icon, a.earned),
+          ],
+        ),
+      );
+    }
 
     return Scaffold(
       backgroundColor: p.background,
@@ -563,44 +617,6 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
         child: Column(
           children: [
             BrutalistTopBar(title: s.achievementsTitle, showBack: true),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: p.border)),
-              ),
-              child: Row(
-                children: List.generate(tabs.length, (i) {
-                  final bool active = _tab == i;
-                  return Expanded(
-                    child: InkWell(
-                      onTap: () => setState(() => _tab = i),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        decoration: BoxDecoration(
-                          border: Border(
-                            bottom: BorderSide(
-                              color: active
-                                  ? p.strongBorder
-                                  : Colors.transparent,
-                              width: 2,
-                            ),
-                          ),
-                        ),
-                        child: Text(
-                          tabs[i],
-                          textAlign: TextAlign.center,
-                          style: AppTypography.body(
-                            size: 10.5,
-                            weight: active ? 700 : 500,
-                            color: active ? p.textPrimary : p.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                }),
-              ),
-            ),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
@@ -615,7 +631,8 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                       ),
                     ),
                     Text(
-                      '24 / 60',
+                      '$earned / ${all.length}',
+                      key: const ValueKey('achievements-total'),
                       style: AppTypography.display(
                         size: 32,
                         color: p.textPrimary,
@@ -627,32 +644,14 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                       color: p.border,
                       alignment: Alignment.centerLeft,
                       child: FractionallySizedBox(
-                        widthFactor: 24 / 60,
+                        widthFactor: all.isEmpty ? 0 : earned / all.length,
                         child: Container(color: p.invertedFill),
                       ),
                     ),
                     const SizedBox(height: 16),
-                    _AchievementCategory(
-                      title: 'COMBAT',
-                      count: '5 / 10',
-                      items: const [
-                        ('First Win', Icons.emoji_events, true),
-                        ('Win Streak', Icons.local_fire_department, true),
-                        ('Unstoppable', Icons.bolt, false),
-                        ('Comeback Kid', Icons.shield, false),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    _AchievementCategory(
-                      title: 'PUZZLES',
-                      count: '6 / 12',
-                      items: const [
-                        ('Puzzler', Icons.extension, true),
-                        ('Puzzle Master', Icons.psychology, true),
-                        ('Brainiac', Icons.lightbulb, false),
-                        ('Endgame Expert', Icons.castle, false),
-                      ],
-                    ),
+                    category(0, s.stats.combat),
+                    category(1, s.stats.puzzlesCategory),
+                    category(2, s.stats.learningCategory),
                   ],
                 ),
               ),
@@ -694,10 +693,7 @@ class _AchievementCategory extends StatelessWidget {
             ),
             Text(
               count,
-              style: AppTypography.body(
-                size: 10,
-                color: p.textSecondary,
-              ),
+              style: AppTypography.body(size: 10, color: p.textSecondary),
             ),
           ],
         ),
@@ -764,9 +760,8 @@ class _AchievementCategory extends StatelessWidget {
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
-  static void _toast(BuildContext context, String text) => ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text(text)));
+  static void _toast(BuildContext context, String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
   static Future<void> _confirmDelete(
     BuildContext context,
@@ -915,8 +910,9 @@ class SettingsScreen extends StatelessWidget {
                                   style: AppTypography.body(
                                     size: 11,
                                     weight: 600,
-                                    color:
-                                        active ? p.invertedText : p.textPrimary,
+                                    color: active
+                                        ? p.invertedText
+                                        : p.textPrimary,
                                   ),
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -1076,12 +1072,20 @@ class SettingsScreen extends StatelessWidget {
                         ),
                       ),
                     const SizedBox(height: 18),
-                    Text(
-                      s.appVersion,
-                      textAlign: TextAlign.center,
-                      style: AppTypography.body(
-                        size: 9.5,
-                        color: p.textMuted,
+                    FutureBuilder<PackageInfo>(
+                      future: PackageInfo.fromPlatform(),
+                      builder: (context, snap) => Text(
+                        snap.hasData
+                            ? s.stats.appVersion(
+                                '${snap.data!.version} (${snap.data!.buildNumber})',
+                              )
+                            : '',
+                        key: const ValueKey('app-version'),
+                        textAlign: TextAlign.center,
+                        style: AppTypography.body(
+                          size: 9.5,
+                          color: p.textMuted,
+                        ),
                       ),
                     ),
                   ],
@@ -1182,11 +1186,7 @@ class _ActionRow extends StatelessWidget {
               Expanded(
                 child: Text(
                   label,
-                  style: AppTypography.body(
-                    size: 13,
-                    weight: 500,
-                    color: fg,
-                  ),
+                  style: AppTypography.body(size: 13, weight: 500, color: fg),
                 ),
               ),
               if (showChevron)
@@ -1198,7 +1198,6 @@ class _ActionRow extends StatelessWidget {
     );
   }
 }
-
 
 /// Lets the player change the name other players see.
 Future<void> showEditNameDialog(BuildContext context, PlayerProfile me) async {

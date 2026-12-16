@@ -4,9 +4,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../core/localization/online_strings.dart';
+import '../../core/localization/stats_strings.dart';
 import '../../core/online/online_models.dart';
 import '../../core/online/online_service.dart';
 import '../../core/state/app_settings.dart';
+import '../../core/stats/player_stats.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/brutalist_widgets.dart';
@@ -85,7 +87,10 @@ class ChooseGameModeScreen extends StatelessWidget {
         onTap: () {
           settings.setGameMode(GameModeType.localPassPlay);
           Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const LiveMatchScreen()),
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  const LiveMatchScreen(mode: GameModeType.localPassPlay),
+            ),
           );
         },
       ),
@@ -419,11 +424,16 @@ class AiDifficultyScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                     BrutalistButton(
+                      key: const ValueKey('start-ai-game'),
                       label: s.confirmSelection,
                       onPressed: () {
+                        settings.setGameMode(GameModeType.ai);
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(
-                            builder: (_) => const LiveMatchScreen(),
+                            builder: (_) => LiveMatchScreen(
+                              mode: GameModeType.ai,
+                              aiLevel: settings.aiDifficulty,
+                            ),
                           ),
                         );
                       },
@@ -441,11 +451,13 @@ class AiDifficultyScreen extends StatelessWidget {
 
 /// Slide 4 — Screen 12: Matchmaking Orbital Radar (`SEARCHING FOR OPPONENT`).
 class MatchmakingScreen extends StatefulWidget {
-  const MatchmakingScreen({super.key, this.timeControl});
+  const MatchmakingScreen({
+    super.key,
+    this.timeControl = const TimeControl(10, 0),
+  });
 
-  /// Searches the real queue for this clock. Without it (no server) the
-  /// screen is a preview that starts a game against the AI.
-  final TimeControl? timeControl;
+  /// The clock to find an opponent for.
+  final TimeControl timeControl;
 
   @override
   State<MatchmakingScreen> createState() => _MatchmakingScreenState();
@@ -463,8 +475,6 @@ class _MatchmakingScreenState extends State<MatchmakingScreen>
   OnlineService? _service;
   bool _searching = false;
 
-  bool get _real => widget.timeControl != null;
-
   @override
   void initState() {
     super.initState();
@@ -476,7 +486,7 @@ class _MatchmakingScreenState extends State<MatchmakingScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_real && _service == null) {
+    if (_service == null) {
       _service = OnlineScope.read(context);
       _search();
     }
@@ -486,29 +496,26 @@ class _MatchmakingScreenState extends State<MatchmakingScreen>
     final OnlineService svc = _service!;
     _searching = true;
     try {
-      final String? id = await svc.findMatch(widget.timeControl!);
+      final String? id = await svc.findMatch(widget.timeControl);
       if (!mounted || id == null) return;
       _searching = false;
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) => OnlineMatchScreen(gameId: id),
-        ),
+        MaterialPageRoute<void>(builder: (_) => OnlineMatchScreen(gameId: id)),
       );
     } on OnlineException catch (e) {
       if (!mounted) return;
       _searching = false;
       final String msg = context.strings.online.error(e.code);
-      Navigator.of(context).pop();
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(SnackBar(content: Text(msg)));
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text(msg)));
+      Navigator.of(context).maybePop();
     }
   }
 
   void _cancel() {
-    if (_real) _service?.cancelMatchmaking();
+    _service?.cancelMatchmaking();
     _searching = false;
-    Navigator.of(context).pop();
+    Navigator.of(context).maybePop();
   }
 
   @override
@@ -530,7 +537,7 @@ class _MatchmakingScreenState extends State<MatchmakingScreen>
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = context.strings;
-    final int? myRating = _real ? context.online.profile?.rating : null;
+    final int? myRating = context.online.profile?.rating;
 
     return Scaffold(
       backgroundColor: p.background,
@@ -575,15 +582,6 @@ class _MatchmakingScreenState extends State<MatchmakingScreen>
                     // Orbital Radar with central black pawn and 4 orbiting white pawns
                     Expanded(
                       child: GestureDetector(
-                        onTap: _real
-                            ? null
-                            : () {
-                                Navigator.of(context).pushReplacement(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => const LiveMatchScreen(),
-                                  ),
-                                );
-                              },
                         child: AnimatedBuilder(
                           animation: _radarCtrl,
                           builder: (context, _) {
@@ -663,7 +661,7 @@ class _MatchmakingScreenState extends State<MatchmakingScreen>
                       ),
                     ),
                     Text(
-                      s.estimatedWait,
+                      s.stats.timeWaiting,
                       textAlign: TextAlign.center,
                       style: AppTypography.body(
                         size: 11,
@@ -699,14 +697,18 @@ class _MatchmakingScreenState extends State<MatchmakingScreen>
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                         Text(
-                                          '${myRating ?? 1426}',
+                                          myRating == null ? '—' : '$myRating',
                                           style: AppTypography.display(
                                             size: 28,
                                             color: p.textPrimary,
                                           ),
                                         ),
                                         Text(
-                                          s.knightRank,
+                                          myRating == null
+                                              ? s.online.guest
+                                              : s.stats.rankName(
+                                                  rankTier(myRating),
+                                                ),
                                           style: AppTypography.body(
                                             size: 9,
                                             weight: 600,
@@ -718,8 +720,8 @@ class _MatchmakingScreenState extends State<MatchmakingScreen>
                                     ),
                                   ),
                                   const SizedBox(width: 6),
-                                  const SculptedChessPiece(
-                                    type: ChessPieceType.knight,
+                                  SculptedChessPiece(
+                                    type: rankPiece(rankTier(myRating ?? 0)),
                                     side: PieceSide.black,
                                     size: 34,
                                   ),
@@ -748,16 +750,14 @@ class _MatchmakingScreenState extends State<MatchmakingScreen>
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    myRating == null
-                                        ? '1400 - 1600'
-                                        : '${myRating - 200} - ${myRating + 200}',
+                                    s.stats.anyRating,
                                     style: AppTypography.display(
                                       size: 24,
                                       color: p.textPrimary,
                                     ),
                                   ),
                                   Text(
-                                    widget.timeControl?.key ?? '±100',
+                                    widget.timeControl.key,
                                     style: AppTypography.body(
                                       size: 10.5,
                                       color: p.textSecondary,
@@ -781,21 +781,6 @@ class _MatchmakingScreenState extends State<MatchmakingScreen>
                             onPressed: _cancel,
                           ),
                         ),
-                        if (!_real) ...[
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: BrutalistButton(
-                              label: s.liveMatch,
-                              onPressed: () {
-                                Navigator.of(context).pushReplacement(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => const LiveMatchScreen(),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                        ],
                       ],
                     ),
                   ],

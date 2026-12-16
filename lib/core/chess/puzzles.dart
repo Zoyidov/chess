@@ -231,3 +231,13 @@ class PuzzleSession {
     return null;
   }
 }
+
+/// The puzzle of the day: the same one for everyone on a given date.
+int dailyPuzzleIndex(DateTime now) {
+  final int days = DateTime.utc(
+    now.year,
+    now.month,
+    now.day,
+  ).difference(DateTime.utc(2024)).inDays;
+  return days % kPuzzles.length;
+}

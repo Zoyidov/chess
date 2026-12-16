@@ -23,8 +23,7 @@ int squareFromName(String name) {
 }
 
 /// 36 -> `e4`.
-String squareName(int sq) =>
-    '${'abcdefgh'[squareCol(sq)]}${8 - squareRow(sq)}';
+String squareName(int sq) => '${'abcdefgh'[squareCol(sq)]}${8 - squareRow(sq)}';
 
 /// A single chess move. Equality ignores the derived flags.
 class ChessMove {
@@ -104,13 +103,12 @@ class CastlingRights {
     bool? whiteQueen,
     bool? blackKing,
     bool? blackQueen,
-  }) =>
-      CastlingRights(
-        whiteKing: whiteKing ?? this.whiteKing,
-        whiteQueen: whiteQueen ?? this.whiteQueen,
-        blackKing: blackKing ?? this.blackKing,
-        blackQueen: blackQueen ?? this.blackQueen,
-      );
+  }) => CastlingRights(
+    whiteKing: whiteKing ?? this.whiteKing,
+    whiteQueen: whiteQueen ?? this.whiteQueen,
+    blackKing: blackKing ?? this.blackKing,
+    blackQueen: blackQueen ?? this.blackQueen,
+  );
 
   String get fen {
     final StringBuffer b = StringBuffer();
@@ -123,10 +121,24 @@ class CastlingRights {
 }
 
 const List<(int, int)> _knightSteps = [
-  (-2, -1), (-2, 1), (-1, -2), (-1, 2), (1, -2), (1, 2), (2, -1), (2, 1),
+  (-2, -1),
+  (-2, 1),
+  (-1, -2),
+  (-1, 2),
+  (1, -2),
+  (1, 2),
+  (2, -1),
+  (2, 1),
 ];
 const List<(int, int)> _kingSteps = [
-  (-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1),
+  (-1, -1),
+  (-1, 0),
+  (-1, 1),
+  (0, -1),
+  (0, 1),
+  (1, -1),
+  (1, 0),
+  (1, 1),
 ];
 const List<(int, int)> _rookDirs = [(-1, 0), (1, 0), (0, -1), (0, 1)];
 const List<(int, int)> _bishopDirs = [(-1, -1), (-1, 1), (1, -1), (1, 1)];
@@ -296,12 +308,9 @@ class ChessPosition {
         final int to = r * 8 + c;
         final BoardPiece? target = _board[to];
         if (target == null || target.side != us) {
-          moves.add(ChessMove(
-            from: from,
-            to: to,
-            piece: piece,
-            captured: target,
-          ));
+          moves.add(
+            ChessMove(from: from, to: to, piece: piece, captured: target),
+          );
         }
       }
 
@@ -316,12 +325,9 @@ class ChessPosition {
               moves.add(ChessMove(from: from, to: to, piece: piece));
             } else {
               if (target.side != us) {
-                moves.add(ChessMove(
-                  from: from,
-                  to: to,
-                  piece: piece,
-                  captured: target,
-                ));
+                moves.add(
+                  ChessMove(from: from, to: to, piece: piece, captured: target),
+                );
               }
               break;
             }
@@ -362,26 +368,35 @@ class ChessPosition {
     final int row = squareRow(from);
     final int col = squareCol(from);
 
-    void add(int to, {BoardPiece? captured, bool ep = false, bool dbl = false}) {
+    void add(
+      int to, {
+      BoardPiece? captured,
+      bool ep = false,
+      bool dbl = false,
+    }) {
       if (squareRow(to) == promoRow) {
         for (final ChessPieceType t in _promotionTypes) {
-          moves.add(ChessMove(
+          moves.add(
+            ChessMove(
+              from: from,
+              to: to,
+              piece: pawn,
+              captured: captured,
+              promotion: t,
+            ),
+          );
+        }
+      } else {
+        moves.add(
+          ChessMove(
             from: from,
             to: to,
             piece: pawn,
             captured: captured,
-            promotion: t,
-          ));
-        }
-      } else {
-        moves.add(ChessMove(
-          from: from,
-          to: to,
-          piece: pawn,
-          captured: captured,
-          isEnPassant: ep,
-          isDoublePush: dbl,
-        ));
+            isEnPassant: ep,
+            isDoublePush: dbl,
+          ),
+        );
       }
     }
 
@@ -426,7 +441,9 @@ class ChessPosition {
         _board[home + 2] == null &&
         !isSquareAttacked(home + 1, them) &&
         !isSquareAttacked(home + 2, them)) {
-      moves.add(ChessMove(from: home, to: home + 2, piece: king, isCastle: true));
+      moves.add(
+        ChessMove(from: home, to: home + 2, piece: king, isCastle: true),
+      );
     }
     final bool canQueen = white ? castling.whiteQueen : castling.blackQueen;
     if (canQueen &&
@@ -436,7 +453,9 @@ class ChessPosition {
         _board[home - 3] == null &&
         !isSquareAttacked(home - 1, them) &&
         !isSquareAttacked(home - 2, them)) {
-      moves.add(ChessMove(from: home, to: home - 2, piece: king, isCastle: true));
+      moves.add(
+        ChessMove(from: home, to: home - 2, piece: king, isCastle: true),
+      );
     }
   }
 
@@ -503,20 +522,21 @@ class ChessPosition {
       castling: rights,
       enPassant: move.isDoublePush ? (move.from + move.to) ~/ 2 : null,
       halfmoveClock: resetClock ? 0 : halfmoveClock + 1,
-      fullmoveNumber:
-          sideToMove == PieceSide.black ? fullmoveNumber + 1 : fullmoveNumber,
+      fullmoveNumber: sideToMove == PieceSide.black
+          ? fullmoveNumber + 1
+          : fullmoveNumber,
     );
   }
 
   /// Passes the turn without moving (used by the AI for threat detection).
   ChessPosition get nullMove => ChessPosition._(
-        List<BoardPiece?>.of(_board),
-        sideToMove: sideToMove.opposite,
-        castling: castling,
-        enPassant: null,
-        halfmoveClock: halfmoveClock,
-        fullmoveNumber: fullmoveNumber,
-      );
+    List<BoardPiece?>.of(_board),
+    sideToMove: sideToMove.opposite,
+    castling: castling,
+    enPassant: null,
+    halfmoveClock: halfmoveClock,
+    fullmoveNumber: fullmoveNumber,
+  );
 
   bool get isCheckmate => legalMoves.isEmpty && isInCheck();
   bool get isStalemate => legalMoves.isEmpty && !isInCheck();
@@ -546,8 +566,8 @@ class ChessPosition {
     final int total = minorsWhite.length + minorsBlack.length;
     if (total <= 1) return true; // K v K, K+minor v K
     // Only bishops, all on the same colour: no mate possible.
-    final bool onlyBishops = !minorsWhite.contains(-1) &&
-        !minorsBlack.contains(-1);
+    final bool onlyBishops =
+        !minorsWhite.contains(-1) && !minorsBlack.contains(-1);
     return onlyBishops && bishopColors.toSet().length == 1;
   }
 
@@ -564,8 +584,8 @@ class ChessPosition {
   /// Key used for threefold repetition: placement, side, castling and a
   /// real en-passant possibility.
   String get repetitionKey {
-    final bool epReal = enPassant != null &&
-        legalMoves.any((m) => m.isEnPassant);
+    final bool epReal =
+        enPassant != null && legalMoves.any((m) => m.isEnPassant);
     return '${_placementFen()} ${sideToMove == PieceSide.white ? 'w' : 'b'} '
         '${castling.fen} ${epReal ? squareName(enPassant!) : '-'}';
   }
@@ -612,16 +632,20 @@ class ChessPosition {
     } else {
       san.write(move.piece.fenChar.toUpperCase());
       final List<ChessMove> rivals = legalMoves
-          .where((m) =>
-              m.to == move.to &&
-              m.from != move.from &&
-              m.piece.type == move.piece.type)
+          .where(
+            (m) =>
+                m.to == move.to &&
+                m.from != move.from &&
+                m.piece.type == move.piece.type,
+          )
           .toList();
       if (rivals.isNotEmpty) {
-        final bool sameFile =
-            rivals.any((m) => squareCol(m.from) == squareCol(move.from));
-        final bool sameRank =
-            rivals.any((m) => squareRow(m.from) == squareRow(move.from));
+        final bool sameFile = rivals.any(
+          (m) => squareCol(m.from) == squareCol(move.from),
+        );
+        final bool sameRank = rivals.any(
+          (m) => squareRow(m.from) == squareRow(move.from),
+        );
         if (!sameFile) {
           san.write('abcdefgh'[squareCol(move.from)]);
         } else if (!sameRank) {
@@ -643,11 +667,13 @@ class ChessPosition {
   /// Finds the legal move written as [san] (`Nf3`, `exd5`, `O-O`, `e8=Q#`)
   /// or as UCI (`e2e4`). Returns null if no legal move matches.
   ChessMove? parseMove(String text) {
-    final String clean = text.trim().replaceAll(RegExp(r'[+#!?]'), '')
+    final String clean = text
+        .trim()
+        .replaceAll(RegExp(r'[+#!?]'), '')
         .replaceAll('0-0-0', 'O-O-O')
         .replaceAll('0-0', 'O-O');
-    final bool looksUci =
-        RegExp(r'^[a-h][1-8][a-h][1-8][qrbn]?$').hasMatch(clean);
+    final bool looksUci = RegExp(r'^[a-h][1-8][a-h][1-8][qrbn]?$')
+        .hasMatch(clean);
     for (final ChessMove m in legalMoves) {
       if (looksUci && m.uci == clean) return m;
       if (toSan(m).replaceAll(RegExp(r'[+#]'), '') == clean) return m;

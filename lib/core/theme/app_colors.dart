@@ -237,10 +237,18 @@ class AppPalette extends ThemeExtension<AppPalette> {
     return AppPalette(
       background: Color.lerp(background, other.background, t)!,
       surface: Color.lerp(surface, other.surface, t)!,
-      surfaceSecondary: Color.lerp(surfaceSecondary, other.surfaceSecondary, t)!,
+      surfaceSecondary: Color.lerp(
+        surfaceSecondary,
+        other.surfaceSecondary,
+        t,
+      )!,
       heroBackground: Color.lerp(heroBackground, other.heroBackground, t)!,
       heroTextPrimary: Color.lerp(heroTextPrimary, other.heroTextPrimary, t)!,
-      heroTextSecondary: Color.lerp(heroTextSecondary, other.heroTextSecondary, t)!,
+      heroTextSecondary: Color.lerp(
+        heroTextSecondary,
+        other.heroTextSecondary,
+        t,
+      )!,
       textPrimary: Color.lerp(textPrimary, other.textPrimary, t)!,
       textSecondary: Color.lerp(textSecondary, other.textSecondary, t)!,
       textMuted: Color.lerp(textMuted, other.textMuted, t)!,
@@ -248,7 +256,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
       strongBorder: Color.lerp(strongBorder, other.strongBorder, t)!,
       invertedFill: Color.lerp(invertedFill, other.invertedFill, t)!,
       invertedText: Color.lerp(invertedText, other.invertedText, t)!,
-      navBarBackground: Color.lerp(navBarBackground, other.navBarBackground, t)!,
+      navBarBackground: Color.lerp(
+        navBarBackground,
+        other.navBarBackground,
+        t,
+      )!,
       navActiveFill: Color.lerp(navActiveFill, other.navActiveFill, t)!,
       navActiveIcon: Color.lerp(navActiveIcon, other.navActiveIcon, t)!,
       navInactiveIcon: Color.lerp(navInactiveIcon, other.navInactiveIcon, t)!,

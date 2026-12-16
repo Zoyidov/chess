@@ -92,10 +92,7 @@ class _SparklinePainter extends CustomPainter {
         ..lineTo(pts.last.dx, size.height)
         ..lineTo(pts.first.dx, size.height)
         ..close();
-      canvas.drawPath(
-        area,
-        Paint()..color = lineColor.withValues(alpha: 0.12),
-      );
+      canvas.drawPath(area, Paint()..color = lineColor.withValues(alpha: 0.12));
     }
 
     canvas.drawPath(

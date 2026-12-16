@@ -42,8 +42,9 @@ class BoardPiece {
   }
 
   static BoardPiece? fromFenChar(String c) {
-    final PieceSide side =
-        c == c.toUpperCase() ? PieceSide.white : PieceSide.black;
+    final PieceSide side = c == c.toUpperCase()
+        ? PieceSide.white
+        : PieceSide.black;
     final ChessPieceType? type = switch (c.toLowerCase()) {
       'k' => ChessPieceType.king,
       'q' => ChessPieceType.queen,
@@ -69,10 +70,10 @@ class BoardPiece {
 
 /// Standard relative values in centipawns (king is 0: never captured).
 int pieceValue(ChessPieceType type) => switch (type) {
-      ChessPieceType.pawn => 100,
-      ChessPieceType.knight => 320,
-      ChessPieceType.bishop => 330,
-      ChessPieceType.rook => 500,
-      ChessPieceType.queen => 900,
-      ChessPieceType.king => 0,
-    };
+  ChessPieceType.pawn => 100,
+  ChessPieceType.knight => 320,
+  ChessPieceType.bishop => 330,
+  ChessPieceType.rook => 500,
+  ChessPieceType.queen => 900,
+  ChessPieceType.king => 0,
+};

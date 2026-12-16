@@ -16,13 +16,15 @@ class OnlineMatchController extends ChangeNotifier {
     required this.myUid,
     this.tickInterval = const Duration(milliseconds: 200),
   }) {
-    _sub = service.watchGame(gameId).listen(
-      _onGame,
-      onError: (Object e) {
-        _error = e is OnlineException ? e.code : 'network';
-        notifyListeners();
-      },
-    );
+    _sub = service
+        .watchGame(gameId)
+        .listen(
+          _onGame,
+          onError: (Object e) {
+            _error = e is OnlineException ? e.code : 'network';
+            notifyListeners();
+          },
+        );
   }
 
   final OnlineService service;
@@ -323,9 +325,8 @@ class OnlineMatchController extends ChangeNotifier {
     }
   }
 
-  Future<void> resign() => _run(
-    (g) => canAbort ? service.abort(g) : service.resign(g),
-  );
+  Future<void> resign() =>
+      _run((g) => canAbort ? service.abort(g) : service.resign(g));
   Future<void> offerDraw() => _run(service.offerDraw);
   Future<void> answerDraw(bool accept) =>
       _run((g) => service.answerDraw(g, accept));

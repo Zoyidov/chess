@@ -64,9 +64,7 @@ class WelcomeScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 14),
-                    const Expanded(
-                      child: WelcomeHeroArtwork(height: 250),
-                    ),
+                    const Expanded(child: WelcomeHeroArtwork(height: 250)),
                     const SizedBox(height: 14),
                     // 4-line segment indicator
                     SizedBox(
@@ -91,7 +89,8 @@ class WelcomeScreen extends StatelessWidget {
                             onTap: () {
                               Navigator.of(context).push(
                                 MaterialPageRoute<void>(
-                                  builder: (_) => const ChooseExperienceScreen(),
+                                  builder: (_) =>
+                                      const ChooseExperienceScreen(),
                                 ),
                               );
                             },
@@ -125,7 +124,10 @@ class WelcomeScreen extends StatelessWidget {
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
                               color: p.surface,
-                              border: Border.all(color: p.strongBorder, width: 1),
+                              border: Border.all(
+                                color: p.strongBorder,
+                                width: 1,
+                              ),
                             ),
                             child: Icon(
                               Icons.arrow_forward,

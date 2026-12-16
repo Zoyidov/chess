@@ -25,28 +25,31 @@ Widget host(OnlineService svc, Widget child, {AppSettingsController? s}) {
 }
 
 void main() {
-  testWidgets('signing up with email creates an account and leaves the screen',
-      (tester) async {
-    await tester.binding.setSurfaceSize(const Size(390, 900));
-    final MemoryOnlineBackend backend = MemoryOnlineBackend();
-    final MemoryOnlineService svc = MemoryOnlineService(backend);
-    await tester.pumpWidget(
-      host(svc, const CreateAccountScreen(returnAfterSignIn: true)),
-    );
-    await tester.pumpAndSettle();
-    final Finder fields = find.byType(TextField);
-    await tester.enterText(fields.at(0), 'Nurmuxammad');
-    await tester.enterText(fields.at(1), 'n@example.com');
-    await tester.enterText(fields.at(2), 'secret1');
-    await tester.ensureVisible(find.byKey(const ValueKey('create-account')));
-    await tester.tap(find.byKey(const ValueKey('create-account')));
-    await tester.pumpAndSettle();
-    expect(svc.isSignedIn, isTrue);
-    expect(svc.profile?.displayName, 'Nurmuxammad');
-  });
+  testWidgets(
+    'signing up with email creates an account and leaves the screen',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 900));
+      final MemoryOnlineBackend backend = MemoryOnlineBackend();
+      final MemoryOnlineService svc = MemoryOnlineService(backend);
+      await tester.pumpWidget(
+        host(svc, const CreateAccountScreen(returnAfterSignIn: true)),
+      );
+      await tester.pumpAndSettle();
+      final Finder fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), 'Nurmuxammad');
+      await tester.enterText(fields.at(1), 'n@example.com');
+      await tester.enterText(fields.at(2), 'secret1');
+      await tester.ensureVisible(find.byKey(const ValueKey('create-account')));
+      await tester.tap(find.byKey(const ValueKey('create-account')));
+      await tester.pumpAndSettle();
+      expect(svc.isSignedIn, isTrue);
+      expect(svc.profile?.displayName, 'Nurmuxammad');
+    },
+  );
 
-  testWidgets('wrong password shows an error and stays signed out',
-      (tester) async {
+  testWidgets('wrong password shows an error and stays signed out', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(390, 900));
     final MemoryOnlineBackend backend = MemoryOnlineBackend();
     final MemoryOnlineService svc = MemoryOnlineService(backend);
@@ -113,14 +116,19 @@ void main() {
     }
   });
 
-  testWidgets('an invite appears in the lobby and opens the game',
-      (tester) async {
+  testWidgets('an invite appears in the lobby and opens the game', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(390, 900));
     final MemoryOnlineBackend backend = MemoryOnlineBackend();
-    final MemoryOnlineService alice =
-        MemoryOnlineService(backend, signedInAs: 'alice');
-    final MemoryOnlineService bob =
-        MemoryOnlineService(backend, signedInAs: 'bob');
+    final MemoryOnlineService alice = MemoryOnlineService(
+      backend,
+      signedInAs: 'alice',
+    );
+    final MemoryOnlineService bob = MemoryOnlineService(
+      backend,
+      signedInAs: 'bob',
+    );
     await alice.sendFriendRequest(backend.profile('bob')!);
     await bob.answerFriendRequest(
       (await bob.watchFriendRequests().first).single,
@@ -142,8 +150,10 @@ void main() {
   testWidgets('friends screen adds a player by their code', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 900));
     final MemoryOnlineBackend backend = MemoryOnlineBackend();
-    final MemoryOnlineService alice =
-        MemoryOnlineService(backend, signedInAs: 'alice');
+    final MemoryOnlineService alice = MemoryOnlineService(
+      backend,
+      signedInAs: 'alice',
+    );
     MemoryOnlineService(backend, signedInAs: 'bob');
     await tester.pumpWidget(host(alice, const FriendsScreen()));
     await tester.pumpAndSettle();
@@ -160,13 +170,16 @@ void main() {
     expect(backend.requests.length, 1);
   });
 
-  testWidgets('profile, leaderboard and settings show the real account',
-      (tester) async {
+  testWidgets('profile, leaderboard and settings show the real account', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(390, 900));
     final MemoryOnlineBackend backend = MemoryOnlineBackend();
     backend.addPlayer('carol', 'Carol', rating: 1500);
-    final MemoryOnlineService alice =
-        MemoryOnlineService(backend, signedInAs: 'alice');
+    final MemoryOnlineService alice = MemoryOnlineService(
+      backend,
+      signedInAs: 'alice',
+    );
 
     await tester.pumpWidget(host(alice, const Scaffold(body: ProfileScreen())));
     await tester.pumpAndSettle();

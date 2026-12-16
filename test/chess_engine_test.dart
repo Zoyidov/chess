@@ -31,8 +31,9 @@ void main() {
     });
 
     test('rook endgame with en passant discovered checks', () {
-      final ChessPosition p =
-          ChessPosition.fromFen('8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1');
+      final ChessPosition p = ChessPosition.fromFen(
+        '8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1',
+      );
       expect(perft(p, 1), 14);
       expect(perft(p, 2), 191);
       expect(perft(p, 3), 2812);
@@ -104,25 +105,29 @@ void main() {
 
     test('cannot castle out of, through or into check', () {
       // Black rook on f8 attacks f1: white cannot castle kingside.
-      final ChessPosition through =
-          ChessPosition.fromFen('4kr2/8/8/8/8/8/8/R3K2R w KQ - 0 1');
+      final ChessPosition through = ChessPosition.fromFen(
+        '4kr2/8/8/8/8/8/8/R3K2R w KQ - 0 1',
+      );
       expect(through.parseMove('O-O'), isNull);
       expect(through.parseMove('O-O-O'), isNotNull);
 
-      final ChessGame moved =
-          ChessGame(fen: 'r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1');
+      final ChessGame moved = ChessGame(
+        fen: 'r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1',
+      );
       moved.playText('Kd1');
       expect(moved.position.castling.fen, 'kq');
 
-      final ChessPosition checked =
-          ChessPosition.fromFen('4r1k1/8/8/8/8/8/8/R3K2R w KQ - 0 1');
+      final ChessPosition checked = ChessPosition.fromFen(
+        '4r1k1/8/8/8/8/8/8/R3K2R w KQ - 0 1',
+      );
       expect(checked.isInCheck(), isTrue);
       expect(checked.parseMove('O-O'), isNull);
       expect(checked.parseMove('O-O-O'), isNull);
 
       // b1 may be attacked: queenside castling is still legal.
-      final ChessPosition b1 =
-          ChessPosition.fromFen('1r2k3/8/8/8/8/8/8/R3K3 w Q - 0 1');
+      final ChessPosition b1 = ChessPosition.fromFen(
+        '1r2k3/8/8/8/8/8/8/R3K3 w Q - 0 1',
+      );
       expect(b1.parseMove('O-O-O'), isNotNull);
     });
 
@@ -143,14 +148,21 @@ void main() {
       expect(g.position[squareFromName('d5')], isNull);
       expect(g.position[squareFromName('d6')]?.type, ChessPieceType.pawn);
 
-      final ChessGame late =
-          ChessGame.fromMoves(['e4', 'a6', 'e5', 'd5', 'Nf3', 'Nf6']);
+      final ChessGame late = ChessGame.fromMoves([
+        'e4',
+        'a6',
+        'e5',
+        'd5',
+        'Nf3',
+        'Nf6',
+      ]);
       expect(late.position.parseMove('exd6'), isNull);
     });
 
     test('en passant that exposes the king is illegal', () {
-      final ChessPosition p =
-          ChessPosition.fromFen('8/8/8/K2pP2r/8/8/8/7k w - d6 0 1');
+      final ChessPosition p = ChessPosition.fromFen(
+        '8/8/8/K2pP2r/8/8/8/7k w - d6 0 1',
+      );
       expect(p.parseMove('exd6'), isNull);
     });
 
@@ -168,28 +180,35 @@ void main() {
       });
       final PlayedMove? played = g.playText('a8=N');
       expect(played?.san, 'a8=N');
-      expect(g.position[0], const BoardPiece(ChessPieceType.knight, PieceSide.white));
+      expect(
+        g.position[0],
+        const BoardPiece(ChessPieceType.knight, PieceSide.white),
+      );
       expect(g.undo(), isTrue);
       expect(g.playText('a8=Q')?.san, 'a8=Q+');
     });
 
     test('pinned pieces cannot leave the pin line', () {
-      final ChessPosition p =
-          ChessPosition.fromFen('4k3/4r3/8/8/8/8/4N3/4K3 w - - 0 1');
+      final ChessPosition p = ChessPosition.fromFen(
+        '4k3/4r3/8/8/8/8/4N3/4K3 w - - 0 1',
+      );
       expect(p.legalMovesFrom(squareFromName('e2')), isEmpty);
     });
   });
 
   group('SAN', () {
     test('disambiguates by file, rank and square', () {
-      final ChessPosition files =
-          ChessPosition.fromFen('4k3/8/8/8/8/8/8/R4RK1 w - - 0 1');
+      final ChessPosition files = ChessPosition.fromFen(
+        '4k3/8/8/8/8/8/8/R4RK1 w - - 0 1',
+      );
       expect(files.toSan(files.parseMove('a1d1')!), 'Rad1');
-      final ChessPosition ranks =
-          ChessPosition.fromFen('4k3/R7/8/8/8/8/8/R3K3 w - - 0 1');
+      final ChessPosition ranks = ChessPosition.fromFen(
+        '4k3/R7/8/8/8/8/8/R3K3 w - - 0 1',
+      );
       expect(ranks.toSan(ranks.parseMove('a1a4')!), 'R1a4');
-      final ChessPosition squares =
-          ChessPosition.fromFen('4k3/8/8/8/Q2Q4/8/8/Q3K3 w - - 0 1');
+      final ChessPosition squares = ChessPosition.fromFen(
+        '4k3/8/8/8/Q2Q4/8/8/Q3K3 w - - 0 1',
+      );
       expect(squares.toSan(squares.parseMove('a4d1')!), 'Qa4d1');
     });
 
@@ -215,20 +234,38 @@ void main() {
     });
 
     test('insufficient material', () {
-      expect(ChessPosition.fromFen('8/8/8/4k3/8/8/8/4K3 w - - 0 1')
-          .isInsufficientMaterial, isTrue);
-      expect(ChessPosition.fromFen('8/8/8/4k3/8/8/8/2B1K3 w - - 0 1')
-          .isInsufficientMaterial, isTrue);
-      expect(ChessPosition.fromFen('8/8/8/4k3/8/8/8/2N1K3 w - - 0 1')
-          .isInsufficientMaterial, isTrue);
+      expect(
+        ChessPosition.fromFen('8/8/8/4k3/8/8/8/4K3 w - - 0 1')
+            .isInsufficientMaterial,
+        isTrue,
+      );
+      expect(
+        ChessPosition.fromFen('8/8/8/4k3/8/8/8/2B1K3 w - - 0 1')
+            .isInsufficientMaterial,
+        isTrue,
+      );
+      expect(
+        ChessPosition.fromFen('8/8/8/4k3/8/8/8/2N1K3 w - - 0 1')
+            .isInsufficientMaterial,
+        isTrue,
+      );
       // Same-coloured bishops.
-      expect(ChessPosition.fromFen('8/8/3b4/4k3/8/8/8/2B1K3 w - - 0 1')
-          .isInsufficientMaterial, isTrue);
+      expect(
+        ChessPosition.fromFen('8/8/3b4/4k3/8/8/8/2B1K3 w - - 0 1')
+            .isInsufficientMaterial,
+        isTrue,
+      );
       // Opposite-coloured bishops can still mate.
-      expect(ChessPosition.fromFen('8/8/2b5/4k3/8/8/8/2B1K3 w - - 0 1')
-          .isInsufficientMaterial, isFalse);
-      expect(ChessPosition.fromFen('8/8/8/4k3/8/8/4P3/4K3 w - - 0 1')
-          .isInsufficientMaterial, isFalse);
+      expect(
+        ChessPosition.fromFen('8/8/2b5/4k3/8/8/8/2B1K3 w - - 0 1')
+            .isInsufficientMaterial,
+        isFalse,
+      );
+      expect(
+        ChessPosition.fromFen('8/8/8/4k3/8/8/4P3/4K3 w - - 0 1')
+            .isInsufficientMaterial,
+        isFalse,
+      );
 
       final ChessGame g = ChessGame(fen: '8/8/8/4k3/8/8/3r4/4K3 w - - 0 1');
       g.playText('Kxd2');
@@ -246,12 +283,12 @@ void main() {
     });
 
     test('fifty-move rule', () {
-      final ChessGame g =
-          ChessGame(fen: '8/8/8/4k3/8/8/R7/4K3 w - - 99 80');
+      final ChessGame g = ChessGame(fen: '8/8/8/4k3/8/8/R7/4K3 w - - 99 80');
       g.playText('Ra3');
       expect(g.result?.reason, GameEndReason.fiftyMoveRule);
-      final ChessGame reset =
-          ChessGame(fen: '8/8/8/4k3/8/8/R3P3/4K3 w - - 99 80');
+      final ChessGame reset = ChessGame(
+        fen: '8/8/8/4k3/8/8/R3P3/4K3 w - - 99 80',
+      );
       reset.playText('e3');
       expect(reset.isOver, isFalse);
       expect(reset.position.halfmoveClock, 0);
@@ -269,16 +306,21 @@ void main() {
       final ChessGame t = ChessGame()..flagFall(PieceSide.black);
       expect(t.result?.outcome, GameOutcome.whiteWins);
 
-      final ChessGame lone =
-          ChessGame(fen: '8/8/8/4k3/8/8/8/4K2Q w - - 0 1')..flagFall(PieceSide.white);
+      final ChessGame lone = ChessGame(fen: '8/8/8/4k3/8/8/8/4K2Q w - - 0 1')
+        ..flagFall(PieceSide.white);
       expect(lone.result?.isDraw, isTrue);
     });
   });
 
   group('History', () {
     test('move pairs, captured pieces and PGN', () {
-      final ChessGame g =
-          ChessGame.fromMoves(['e4', 'd5', 'exd5', 'Qxd5', 'Nc3']);
+      final ChessGame g = ChessGame.fromMoves([
+        'e4',
+        'd5',
+        'exd5',
+        'Qxd5',
+        'Nc3',
+      ]);
       expect(g.movePairs.length, 3);
       expect(g.movePairs[1].white, 'exd5');
       expect(g.movePairs[1].black, 'Qxd5');
@@ -300,16 +342,18 @@ void main() {
 
   group('AI', () {
     test('finds mate in one', () {
-      final ChessPosition p =
-          ChessPosition.fromFen('6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1');
+      final ChessPosition p = ChessPosition.fromFen(
+        '6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1',
+      );
       final SearchResult r = ChessAi.search(p, AiStrength.medium);
       expect(p.toSan(r.move!), 'Rd8#');
       expect(r.isMate, isTrue);
     });
 
     test('takes a free queen', () {
-      final ChessPosition p =
-          ChessPosition.fromFen('4k3/8/8/3q4/8/8/3R4/4K3 w - - 0 1');
+      final ChessPosition p = ChessPosition.fromFen(
+        '4k3/8/8/3q4/8/8/3R4/4K3 w - - 0 1',
+      );
       final SearchResult r = ChessAi.search(p, AiStrength.hard);
       expect(r.move?.uci, 'd2d5');
     });
@@ -323,8 +367,9 @@ void main() {
     });
 
     test('forced mate detection', () {
-      final ChessPosition p =
-          ChessPosition.fromFen('6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1');
+      final ChessPosition p = ChessPosition.fromFen(
+        '6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1',
+      );
       expect(ChessAi.canForceMate(p, 1), isTrue);
       expect(ChessAi.canForceMate(ChessPosition.initial(), 1), isFalse);
     });

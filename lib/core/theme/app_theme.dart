@@ -42,7 +42,10 @@ abstract final class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: palette.surface,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 14,
+        ),
         hintStyle: AppTypography.body(size: 13, color: palette.textMuted),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.zero,

@@ -36,8 +36,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
 
   OnlineStrings get o => context.strings.online;
 
-  void _toast(String text) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(text)));
+  void _toast(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
   Future<void> _add() async {
     final OnlineService svc = context.online;
@@ -239,8 +239,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                             ),
                             TextButton(
                               key: ValueKey('accept-friend-${r.from}'),
-                              onPressed: () =>
-                                  svc.answerFriendRequest(r, true),
+                              onPressed: () => svc.answerFriendRequest(r, true),
                               child: Text(o.accept),
                             ),
                           ],

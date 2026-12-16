@@ -55,6 +55,12 @@ class AppSettingsController extends ChangeNotifier {
   int _puzzleRating = 1201;
   int _puzzlesSolved = 0;
   int _puzzleIndex = 0;
+  // Puzzle statistics kept on this device only.
+  int _puzzleMoves = 0;
+  int _puzzleMistakes = 0;
+  int _puzzleSeconds = 0;
+  int _puzzleTimed = 0;
+  final Set<String> _puzzleDays = <String>{};
   final Set<String> _completedLessons = <String>{};
   int _lessonXp = 0;
 
@@ -141,10 +147,54 @@ class AppSettingsController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void recordPuzzleSolved(int ratingGain) {
+  /// Records a solved puzzle and, when given, how it went.
+  void recordPuzzleSolved(
+    int ratingGain, {
+    Duration? time,
+    int moves = 0,
+    int mistakes = 0,
+    DateTime? at,
+  }) {
     _puzzleRating += ratingGain;
     _puzzlesSolved++;
+    _puzzleMoves += moves;
+    _puzzleMistakes += mistakes;
+    if (time != null) {
+      _puzzleSeconds += time.inSeconds;
+      _puzzleTimed++;
+    }
+    _puzzleDays.add(_dayKey(at ?? DateTime.now()));
     notifyListeners();
+  }
+
+  static String _dayKey(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-'
+      '${d.day.toString().padLeft(2, '0')}';
+
+  /// Share of correct moves in solved puzzles, or null before the first one.
+  int? get puzzleAccuracy {
+    final int all = _puzzleMoves + _puzzleMistakes;
+    return all == 0 ? null : (_puzzleMoves * 100 / all).round();
+  }
+
+  /// Average time to solve a puzzle, or null before the first one.
+  Duration? get puzzleAverageTime => _puzzleTimed == 0
+      ? null
+      : Duration(seconds: (_puzzleSeconds / _puzzleTimed).round());
+
+  /// Whether a puzzle was solved on [day].
+  bool solvedPuzzleOn(DateTime day) => _puzzleDays.contains(_dayKey(day));
+
+  /// Days in a row with a solved puzzle, counting today or yesterday.
+  int puzzleDayStreak(DateTime now) {
+    DateTime d = DateTime(now.year, now.month, now.day);
+    if (!solvedPuzzleOn(d)) d = d.subtract(const Duration(days: 1));
+    int n = 0;
+    while (solvedPuzzleOn(d)) {
+      n++;
+      d = DateTime(d.year, d.month, d.day - 1);
+    }
+    return n;
   }
 
   /// Records a finished lesson. Replaying a lesson earns XP again, at half.
@@ -219,6 +269,18 @@ class AppSettingsController extends ChangeNotifier {
     _onboarded = (m['onboarded'] as bool?) ?? _onboarded;
     _notificationsEnabled =
         (m['notifications'] as bool?) ?? _notificationsEnabled;
+    if (m['puzzleStats'] is Map) {
+      final Map<dynamic, dynamic> ps = m['puzzleStats'] as Map;
+      _puzzleMoves = (ps['moves'] as num?)?.toInt() ?? 0;
+      _puzzleMistakes = (ps['mistakes'] as num?)?.toInt() ?? 0;
+      _puzzleSeconds = (ps['seconds'] as num?)?.toInt() ?? 0;
+      _puzzleTimed = (ps['timed'] as num?)?.toInt() ?? 0;
+      _puzzleDays
+        ..clear()
+        ..addAll(
+          ((ps['days'] as List?) ?? const <Object>[]).whereType<String>(),
+        );
+    }
     if (m['progress'] is Map) {
       final SyncedProgress p = SyncedProgress.fromMap(
         (m['progress'] as Map).cast<String, dynamic>(),
@@ -250,6 +312,13 @@ class AppSettingsController extends ChangeNotifier {
         'onboarded': _onboarded,
         'notifications': _notificationsEnabled,
         'progress': progress.toMap(),
+        'puzzleStats': <String, dynamic>{
+          'moves': _puzzleMoves,
+          'mistakes': _puzzleMistakes,
+          'seconds': _puzzleSeconds,
+          'timed': _puzzleTimed,
+          'days': _puzzleDays.toList(),
+        },
       }),
     );
   }

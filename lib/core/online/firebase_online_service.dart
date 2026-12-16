@@ -223,20 +223,17 @@ class FirebaseOnlineService extends OnlineService {
   );
 
   @override
-  Future<void> signUpWithEmail(
-    String name,
-    String email,
-    String password,
-  ) => _guard(() async {
-    _pendingName = name.trim();
-    final UserCredential c = await _auth.createUserWithEmailAndPassword(
-      email: email.trim(),
-      password: password,
-    );
-    if (name.trim().isNotEmpty) {
-      await c.user?.updateDisplayName(name.trim());
-    }
-  });
+  Future<void> signUpWithEmail(String name, String email, String password) =>
+      _guard(() async {
+        _pendingName = name.trim();
+        final UserCredential c = await _auth.createUserWithEmailAndPassword(
+          email: email.trim(),
+          password: password,
+        );
+        if (name.trim().isNotEmpty) {
+          await c.user?.updateDisplayName(name.trim());
+        }
+      });
 
   @override
   Future<void> sendPasswordReset(String email) =>
@@ -266,42 +263,42 @@ class FirebaseOnlineService extends OnlineService {
   });
 
   @override
-  Future<PhoneVerification> startPhoneSignIn(String phoneNumber) =>
-      _guard(() async {
-        if (kIsWeb) {
-          final ConfirmationResult r = await _auth.signInWithPhoneNumber(
-            phoneNumber,
-          );
-          return _WebPhoneVerification(r);
-        }
-        final Completer<PhoneVerification> done =
-            Completer<PhoneVerification>();
-        final _MobilePhoneVerification v = _MobilePhoneVerification(_auth);
-        await _auth.verifyPhoneNumber(
-          phoneNumber: phoneNumber,
-          timeout: const Duration(seconds: 60),
-          verificationCompleted: (PhoneAuthCredential cred) async {
-            try {
-              await _auth.signInWithCredential(cred);
-              v.completed = true;
-              if (!done.isCompleted) done.complete(v);
-            } catch (e) {
-              if (!done.isCompleted) done.completeError(_map(e));
-            }
-          },
-          verificationFailed: (FirebaseAuthException e) {
-            if (!done.isCompleted) done.completeError(_map(e));
-          },
-          codeSent: (String id, int? resendToken) {
-            v.verificationId = id;
-            if (!done.isCompleted) done.complete(v);
-          },
-          codeAutoRetrievalTimeout: (String id) {
-            v.verificationId ??= id;
-          },
+  Future<PhoneVerification> startPhoneSignIn(String phoneNumber) => _guard(
+    () async {
+      if (kIsWeb) {
+        final ConfirmationResult r = await _auth.signInWithPhoneNumber(
+          phoneNumber,
         );
-        return done.future;
-      });
+        return _WebPhoneVerification(r);
+      }
+      final Completer<PhoneVerification> done = Completer<PhoneVerification>();
+      final _MobilePhoneVerification v = _MobilePhoneVerification(_auth);
+      await _auth.verifyPhoneNumber(
+        phoneNumber: phoneNumber,
+        timeout: const Duration(seconds: 60),
+        verificationCompleted: (PhoneAuthCredential cred) async {
+          try {
+            await _auth.signInWithCredential(cred);
+            v.completed = true;
+            if (!done.isCompleted) done.complete(v);
+          } catch (e) {
+            if (!done.isCompleted) done.completeError(_map(e));
+          }
+        },
+        verificationFailed: (FirebaseAuthException e) {
+          if (!done.isCompleted) done.completeError(_map(e));
+        },
+        codeSent: (String id, int? resendToken) {
+          v.verificationId = id;
+          if (!done.isCompleted) done.complete(v);
+        },
+        codeAutoRetrievalTimeout: (String id) {
+          v.verificationId ??= id;
+        },
+      );
+      return done.future;
+    },
+  );
 
   @override
   Future<void> signOut() async {
@@ -442,9 +439,8 @@ class FirebaseOnlineService extends OnlineService {
     final List<QueryDocumentSnapshot<Map<String, dynamic>>> fresh = [
       for (final QueryDocumentSnapshot<Map<String, dynamic>> d in q.docs)
         if (d.id != me.uid &&
-            (_date(d.data()['heartbeat'])?.isAfter(
-                  now.subtract(const Duration(seconds: 30)),
-                ) ??
+            (_date(d.data()['heartbeat'])
+                    ?.isAfter(now.subtract(const Duration(seconds: 30))) ??
                 false) &&
             (joinedBefore == null ||
                 (_date(d.data()['createdAt'])?.isBefore(joinedBefore) ??
@@ -659,14 +655,17 @@ class FirebaseOnlineService extends OnlineService {
         .collection('friends')
         .snapshots()
         .map(
-          (q) => [
-            for (final d in q.docs)
-              FriendInfo(
-                uid: d.id,
-                name: (d.data()['name'] as String?) ?? '',
-                since: _date(d.data()['since']),
+          (q) =>
+              [
+                for (final d in q.docs)
+                  FriendInfo(
+                    uid: d.id,
+                    name: (d.data()['name'] as String?) ?? '',
+                    since: _date(d.data()['since']),
+                  ),
+              ]..sort(
+                (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
               ),
-          ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())),
         );
   }
 
@@ -799,17 +798,16 @@ class FirebaseOnlineService extends OnlineService {
   // --------------------------------------------------------- leaderboard
 
   @override
-  Future<List<PlayerProfile>> leaderboard({int limit = 50}) =>
-      _guard(() async {
-        final QuerySnapshot<Map<String, dynamic>> q = await _users
-            .orderBy('rating', descending: true)
-            .limit(limit)
-            .get();
-        return [
-          for (final d in q.docs)
-            PlayerProfile.fromMap(d.id, d.data(), readDate: _date),
-        ];
-      });
+  Future<List<PlayerProfile>> leaderboard({int limit = 50}) => _guard(() async {
+    final QuerySnapshot<Map<String, dynamic>> q = await _users
+        .orderBy('rating', descending: true)
+        .limit(limit)
+        .get();
+    return [
+      for (final d in q.docs)
+        PlayerProfile.fromMap(d.id, d.data(), readDate: _date),
+    ];
+  });
 
   // ------------------------------------------------------- notifications
 
@@ -882,7 +880,10 @@ class _MobilePhoneVerification implements PhoneVerification {
     if (id == null) throw const OnlineException('invalid-verification-id');
     try {
       await _auth.signInWithCredential(
-        PhoneAuthProvider.credential(verificationId: id, smsCode: smsCode.trim()),
+        PhoneAuthProvider.credential(
+          verificationId: id,
+          smsCode: smsCode.trim(),
+        ),
       );
     } on FirebaseAuthException catch (e) {
       throw OnlineException(e.code, e.message);

@@ -194,9 +194,13 @@ class SyncedProgress {
       other.completedLessons.containsAll(completedLessons);
 
   @override
-  int get hashCode =>
-      Object.hash(lessonXp, puzzleRating, puzzlesSolved, puzzleIndex,
-          completedLessons.length);
+  int get hashCode => Object.hash(
+    lessonXp,
+    puzzleRating,
+    puzzlesSolved,
+    puzzleIndex,
+    completedLessons.length,
+  );
 }
 
 enum OnlineGameStatus { pending, active, finished, aborted, declined }
@@ -363,9 +367,8 @@ class OnlineGameData {
   bool ratingDoneFor(PieceSide side) =>
       side == PieceSide.white ? whiteRatingDone : blackRatingDone;
 
-  PieceSide? sideOf(String uid) => uid == white
-      ? PieceSide.white
-      : (uid == black ? PieceSide.black : null);
+  PieceSide? sideOf(String uid) =>
+      uid == white ? PieceSide.white : (uid == black ? PieceSide.black : null);
 
   String opponentOf(String uid) => uid == white ? black : white;
 

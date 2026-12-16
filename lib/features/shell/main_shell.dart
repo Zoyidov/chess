@@ -28,10 +28,7 @@ class MainShell extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: p.background,
-      body: IndexedStack(
-        index: settings.mainTabIndex,
-        children: tabs,
-      ),
+      body: IndexedStack(index: settings.mainTabIndex, children: tabs),
       bottomNavigationBar: BrutalistBottomNav(
         currentIndex: settings.mainTabIndex,
         onTap: settings.setMainTabIndex,

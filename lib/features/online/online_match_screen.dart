@@ -433,7 +433,12 @@ class _OnlineToolbar extends StatelessWidget {
       child: Row(
         children: [
           btn(Icons.menu, s.gameAnalysis, onMenu, const ValueKey('ot-menu')),
-          btn(Icons.list_alt, s.movesLabel, onMoves, const ValueKey('ot-moves')),
+          btn(
+            Icons.list_alt,
+            s.movesLabel,
+            onMoves,
+            const ValueKey('ot-moves'),
+          ),
           btn(Icons.swap_vert, s.flipBoard, onFlip, const ValueKey('ot-flip')),
           btn(
             Icons.outlined_flag,

@@ -163,9 +163,11 @@ class PushNotifications {
       if (s.authorizationStatus == AuthorizationStatus.denied) return;
       if (defaultTargetPlatform == TargetPlatform.iOS) {
         // The APNs token comes a moment after permission is granted.
-        for (int i = 0;
-            i < 10 && await FirebaseMessaging.instance.getAPNSToken() == null;
-            i++) {
+        for (
+          int i = 0;
+          i < 10 && await FirebaseMessaging.instance.getAPNSToken() == null;
+          i++
+        ) {
           await Future<void>.delayed(const Duration(milliseconds: 500));
         }
       }
@@ -218,7 +220,8 @@ class PushNotifications {
     final bool social =
         t.type == PushType.friendRequest || t.type == PushType.friendAccepted;
     await _local.show(
-      id: (msg.messageId?.hashCode ?? DateTime.now().millisecondsSinceEpoch) &
+      id:
+          (msg.messageId?.hashCode ?? DateTime.now().millisecondsSinceEpoch) &
           0x7fffffff,
       title: n.title,
       body: n.body,

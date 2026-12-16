@@ -1178,11 +1178,15 @@ class MiniChessBoard extends StatelessWidget {
     this.size = 76,
     this.boardTheme = BoardThemeType.classic,
     this.showPieces = true,
+    this.board,
   });
 
   final double size;
   final BoardThemeType boardTheme;
   final bool showPieces;
+
+  /// Pieces to draw (a8 first); the starting position when null.
+  final List<BoardPiece?>? board;
 
   @override
   Widget build(BuildContext context) {
@@ -1195,7 +1199,11 @@ class MiniChessBoard extends StatelessWidget {
       ),
       child: RepaintBoundary(
         child: CustomPaint(
-          painter: _MiniBoardPainter(theme: boardTheme, showPieces: showPieces),
+          painter: _MiniBoardPainter(
+            theme: boardTheme,
+            showPieces: showPieces,
+            board: board,
+          ),
         ),
       ),
     );
@@ -1203,10 +1211,15 @@ class MiniChessBoard extends StatelessWidget {
 }
 
 class _MiniBoardPainter extends CustomPainter {
-  _MiniBoardPainter({required this.theme, required this.showPieces});
+  _MiniBoardPainter({
+    required this.theme,
+    required this.showPieces,
+    this.board,
+  });
 
   final BoardThemeType theme;
   final bool showPieces;
+  final List<BoardPiece?>? board;
 
   static final List<BoardPiece?> _start = defaultStartingBoard();
 
@@ -1221,7 +1234,7 @@ class _MiniBoardPainter extends CustomPainter {
       paint.color = (r + c).isEven ? light : dark;
       final Rect sq = Rect.fromLTWH(c * cell, r * cell, cell + 0.4, cell + 0.4);
       canvas.drawRect(sq, paint);
-      final BoardPiece? piece = showPieces ? _start[i] : null;
+      final BoardPiece? piece = showPieces ? (board ?? _start)[i] : null;
       if (piece != null) {
         canvas.save();
         canvas.translate(sq.left, sq.top);
@@ -1239,7 +1252,9 @@ class _MiniBoardPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _MiniBoardPainter old) =>
-      old.theme != theme || old.showPieces != showPieces;
+      old.theme != theme ||
+      old.showPieces != showPieces ||
+      !identical(old.board, board);
 }
 
 /// Shaded Staunton piece for 8x8 chessboards.

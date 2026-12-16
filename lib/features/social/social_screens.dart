@@ -9,54 +9,104 @@ import '../../core/theme/app_typography.dart';
 import '../../core/widgets/brutalist_widgets.dart';
 import '../../core/widgets/chart_widgets.dart';
 import '../../core/widgets/chess_artwork.dart';
-import '../match/live_match_screens.dart';
+import '../../core/localization/stats_strings.dart';
+import '../../core/stats/game_history.dart';
+import '../auth/auth_screens.dart';
+import '../online/online_match_screen.dart';
+import '../stats/stats_widgets.dart';
 import '../online/friends_screen.dart';
 import '../online/online_lobby_screen.dart';
 
 /// Slide 9 — Screen 27: Community (`FRIENDS ACTIVITY`, `CHALLENGE A FRIEND`, `LIVE MATCHES`).
-class CommunityScreen extends StatelessWidget {
+class CommunityScreen extends StatefulWidget {
   const CommunityScreen({super.key});
+
+  @override
+  State<CommunityScreen> createState() => _CommunityScreenState();
+}
+
+class _CommunityScreenState extends State<CommunityScreen> {
+  Future<List<PlayerProfile>>? _top;
+  String? _topFor;
+
+  void _toast(String text) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _challenge(FriendInfo f) async {
+    final OnlineStrings o = context.strings.online;
+    final ({TimeControl tc, bool rated})? pick = await showChallengeDialog(
+      context,
+      initial: const TimeControl(10),
+    );
+    if (pick == null || !mounted) return;
+    try {
+      final String id = await context.online.challenge(
+        f.uid,
+        pick.tc,
+        rated: pick.rated,
+      );
+      if (!mounted) return;
+      _toast(o.challengeSent);
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => OnlineMatchScreen(gameId: id)),
+      );
+    } on OnlineException catch (e) {
+      if (mounted) _toast(o.error(e.code));
+    }
+  }
+
+  void _open(Widget screen) =>
+      Navigator.of(context)
+          .push(MaterialPageRoute<void>(builder: (_) => screen));
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = context.strings;
-    final settings = context.settings;
+    final o = s.online;
+    final OnlineService svc = OnlineScope.of(context);
+    final String? uid = svc.user?.uid;
+    final GameHistory history = GameHistoryScope.of(context);
+    final List<OnlineGameData> active = uid == null
+        ? const <OnlineGameData>[]
+        : history.activeOnline
+              .where((g) => g.isActive && g.sideOf(uid) != null)
+              .toList();
+    if (svc.isAvailable && _topFor != (uid ?? '')) {
+      _topFor = uid ?? '';
+      _top = svc.leaderboard(limit: 5);
+    }
 
-    const List<({String name, String desc, String time, String init})> activity =
-        [
-      (
-        name: 'Arjun Patel',
-        desc: 'won a game against Lucas Smith',
-        time: '2m ago',
-        init: 'AP',
+    Widget header(String text, {VoidCallback? onMore}) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            text,
+            style: AppTypography.body(
+              size: 10,
+              weight: 700,
+              letterSpacing: 0.8,
+              color: p.textPrimary,
+            ),
+          ),
+          if (onMore != null)
+            InkWell(
+              onTap: onMore,
+              child: Text(
+                s.viewAll,
+                style: AppTypography.body(
+                  size: 9.5,
+                  weight: 600,
+                  color: p.textSecondary,
+                ),
+              ),
+            ),
+        ],
       ),
-      (
-        name: 'Daniel Kim',
-        desc: 'is playing a live match',
-        time: '5m ago',
-        init: 'DK',
-      ),
-      (
-        name: 'Mateo Garcia',
-        desc: 'solved Daily Puzzle',
-        time: '15m ago',
-        init: 'MG',
-      ),
-      (
-        name: 'Noah Williams',
-        desc: 'reached 1500 rating',
-        time: '25m ago',
-        init: 'NW',
-      ),
-    ];
-
-    const List<({String name, String elo, String init})> friends = [
-      (name: 'Lucas Smith', elo: '1380', init: 'LS'),
-      (name: 'Mateo Garcia', elo: '1500', init: 'MG'),
-      (name: 'Ethan Brown', elo: '1425', init: 'EB'),
-      (name: 'James Anderson', elo: '1280', init: 'JA'),
-    ];
+    );
 
     return SafeArea(
       child: Column(
@@ -65,24 +115,12 @@ class CommunityScreen extends StatelessWidget {
             title: s.communityTitle,
             showBack: false,
             leftWidget: IconButton(
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const LeaderboardScreen(),
-                  ),
-                );
-              },
+              onPressed: () => _open(const LeaderboardScreen()),
               icon: Icon(Icons.emoji_events_outlined, color: p.textPrimary),
             ),
             trailing: IconButton(
               key: const ValueKey('community-friends'),
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const FriendsScreen(),
-                  ),
-                );
-              },
+              onPressed: () => _open(const FriendsScreen()),
               icon: Icon(Icons.person_add_alt_1_outlined, color: p.textPrimary),
             ),
           ),
@@ -96,343 +134,164 @@ class CommunityScreen extends StatelessWidget {
                     children: [
                       Expanded(
                         child: BrutalistButton(
+                          key: const ValueKey('community-online'),
+                          label: o.onlinePlay,
+                          height: 38,
+                          showArrow: false,
+                          onPressed: () => _open(const OnlineLobbyScreen()),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: BrutalistButton(
                           label: s.leaderboard,
                           outlined: true,
                           height: 38,
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const LeaderboardScreen(),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: BrutalistButton(
-                          label: s.tournamentTitle,
-                          outlined: true,
-                          height: 38,
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const TournamentDetailScreen(),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: BrutalistButton(
-                          key: const ValueKey('community-online'),
-                          label: s.online.onlinePlay,
-                          height: 38,
                           showArrow: false,
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const OnlineLobbyScreen(),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: BrutalistButton(
-                          label: s.online.friends,
-                          height: 38,
-                          showArrow: false,
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const FriendsScreen(),
-                              ),
-                            );
-                          },
+                          onPressed: () => _open(const LeaderboardScreen()),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 16),
-
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        s.friendsActivity,
-                        style: AppTypography.body(
-                          size: 10,
-                          weight: 700,
-                          letterSpacing: 0.8,
-                          color: p.textPrimary,
-                        ),
-                      ),
-                      Text(
-                        s.viewAll,
-                        style: AppTypography.body(
-                          size: 9.5,
-                          weight: 600,
-                          color: p.textSecondary,
-                        ),
-                      ),
+                  if (!svc.isAvailable)
+                    EmptyStateCard(
+                      message: o.offlineMode,
+                      icon: Icons.cloud_off_outlined,
+                    )
+                  else if (uid == null)
+                    EmptyStateCard(
+                      key: const ValueKey('community-sign-in'),
+                      message: o.signInNeeded,
+                      icon: Icons.lock_outline,
+                      actionLabel: s.signInTitle,
+                      onAction: () =>
+                          _open(const SignInScreen(returnAfterSignIn: true)),
+                    )
+                  else ...[
+                    if (active.isNotEmpty) ...[
+                      header(s.stats.activeGames),
+                      for (final OnlineGameData g in active)
+                        ActiveGameTile(game: g, myUid: uid),
+                      const SizedBox(height: 8),
                     ],
-                  ),
-                  const SizedBox(height: 10),
-                  ...activity.map(
-                    (a) => Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: BrutalistCard(
-                        padding: const EdgeInsets.all(10),
-                        child: Row(
-                          children: [
-                            PlayerAvatar(initials: a.init, size: 36, online: true),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    a.name,
-                                    style: AppTypography.body(
-                                      size: 12.5,
-                                      weight: 700,
-                                      color: p.textPrimary,
-                                    ),
-                                  ),
-                                  Text(
-                                    a.desc,
-                                    style: AppTypography.body(
-                                      size: 10.5,
-                                      color: p.textSecondary,
-                                    ),
-                                  ),
-                                  Text(
-                                    a.time,
-                                    style: AppTypography.body(
-                                      size: 9,
-                                      color: p.textMuted,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            MiniChessBoard(
-                              size: 40,
-                              boardTheme: settings.boardTheme,
-                            ),
-                          ],
-                        ),
-                      ),
+                    header(
+                      s.challengeAFriend,
+                      onMore: () => _open(const FriendsScreen()),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-
-                  Text(
-                    s.challengeAFriend,
-                    style: AppTypography.body(
-                      size: 10,
-                      weight: 700,
-                      letterSpacing: 0.8,
-                      color: p.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    height: 126,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: friends.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 8),
-                      itemBuilder: (context, idx) {
-                        final f = friends[idx];
+                    StreamBuilder<List<FriendInfo>>(
+                      stream: svc.watchFriends(),
+                      builder: (context, snap) {
+                        final List<FriendInfo> friends =
+                            snap.data ?? const <FriendInfo>[];
+                        if (friends.isEmpty) {
+                          return EmptyStateCard(
+                            key: const ValueKey('community-no-friends'),
+                            message: o.noFriends,
+                            icon: Icons.group_outlined,
+                            actionLabel: o.addFriend,
+                            onAction: () => _open(const FriendsScreen()),
+                          );
+                        }
                         return SizedBox(
-                          width: 96,
-                          child: BrutalistCard(
-                            padding: const EdgeInsets.all(8),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                PlayerAvatar(
-                                  initials: f.init,
-                                  size: 36,
-                                  online: true,
-                                ),
-                                Text(
-                                  f.name,
-                                  style: AppTypography.body(
-                                    size: 10,
-                                    weight: 600,
-                                    color: p.textPrimary,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                Text(
-                                  f.elo,
-                                  style: AppTypography.body(
-                                    size: 9.5,
-                                    tabular: true,
-                                    color: p.textSecondary,
-                                  ),
-                                ),
-                                InkWell(
-                                  onTap: () {
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) => const LiveMatchScreen(),
+                          height: 118,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: friends.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: 8),
+                            itemBuilder: (context, i) {
+                              final FriendInfo f = friends[i];
+                              return SizedBox(
+                                width: 100,
+                                child: BrutalistCard(
+                                  padding: const EdgeInsets.all(8),
+                                  child: Column(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      PlayerAvatar(
+                                        initials: initialsOf(f.name),
+                                        size: 36,
                                       ),
-                                    );
-                                  },
-                                  child: Container(
-                                    width: double.infinity,
-                                    padding:
-                                        const EdgeInsets.symmetric(vertical: 4),
-                                    color: p.invertedFill,
-                                    child: Text(
-                                      s.challengeBtn,
-                                      textAlign: TextAlign.center,
-                                      style: AppTypography.body(
-                                        size: 8.5,
-                                        weight: 700,
-                                        color: p.invertedText,
+                                      Text(
+                                        f.name,
+                                        style: AppTypography.body(
+                                          size: 10,
+                                          weight: 600,
+                                          color: p.textPrimary,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                       ),
-                                    ),
+                                      InkWell(
+                                        key: ValueKey(
+                                          'community-challenge-${f.uid}',
+                                        ),
+                                        onTap: () => _challenge(f),
+                                        child: Container(
+                                          width: double.infinity,
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 4,
+                                          ),
+                                          color: p.invertedFill,
+                                          child: Text(
+                                            s.challengeBtn,
+                                            textAlign: TextAlign.center,
+                                            style: AppTypography.body(
+                                              size: 8.5,
+                                              weight: 700,
+                                              color: p.invertedText,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ],
-                            ),
+                              );
+                            },
                           ),
                         );
                       },
                     ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        s.liveMatches,
-                        style: AppTypography.body(
-                          size: 10,
-                          weight: 700,
-                          letterSpacing: 0.8,
-                          color: p.textPrimary,
-                        ),
-                      ),
-                      Text(
-                        s.viewAll,
-                        style: AppTypography.body(
-                          size: 9.5,
-                          weight: 600,
-                          color: p.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  BrutalistCard(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          color: p.invertedFill,
-                          child: Text(
-                            s.liveBadge,
-                            style: AppTypography.body(
-                              size: 9,
-                              weight: 700,
-                              color: p.invertedText,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            const PlayerAvatar(initials: 'DK', size: 32),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'GM Daniel Kim',
-                                    style: AppTypography.body(
-                                      size: 11,
-                                      weight: 600,
-                                      color: p.textPrimary,
-                                    ),
-                                  ),
-                                  Text(
-                                    '1450',
-                                    style: AppTypography.body(
-                                      size: 10,
-                                      color: p.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Text(
-                              'VS',
-                              style: AppTypography.display(
-                                size: 20,
-                                color: p.textPrimary,
-                              ),
-                            ),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text(
-                                    'GM Arjun Patel',
-                                    style: AppTypography.body(
-                                      size: 11,
-                                      weight: 600,
-                                      color: p.textPrimary,
-                                    ),
-                                  ),
-                                  Text(
-                                    '1422',
-                                    style: AppTypography.body(
-                                      size: 10,
-                                      color: p.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            const PlayerAvatar(initials: 'AP', size: 32),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        BrutalistButton(
-                          label: s.spectate,
-                          height: 36,
-                          showArrow: false,
-                          trailingIcon: Icons.visibility_outlined,
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const LiveMatchScreen(),
-                              ),
-                            );
-                          },
-                        ),
-                      ],
+                  ],
+                  if (svc.isAvailable) ...[
+                    const SizedBox(height: 16),
+                    header(
+                      s.leaderboard,
+                      onMore: () => _open(const LeaderboardScreen()),
                     ),
-                  ),
+                    FutureBuilder<List<PlayerProfile>>(
+                      future: _top,
+                      builder: (context, snap) {
+                        if (snap.connectionState != ConnectionState.done) {
+                          return const Padding(
+                            padding: EdgeInsets.all(16),
+                            child: Center(child: CircularProgressIndicator()),
+                          );
+                        }
+                        final List<PlayerProfile> top =
+                            snap.data ?? const <PlayerProfile>[];
+                        if (top.isEmpty) {
+                          return EmptyStateCard(
+                            message: o.leaderboardEmpty,
+                            icon: Icons.emoji_events_outlined,
+                          );
+                        }
+                        return Column(
+                          children: [
+                            for (int i = 0; i < top.length; i++)
+                              _LeaderRow(
+                                rank: i + 1,
+                                player: top[i],
+                                isMe: top[i].uid == uid,
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -636,11 +495,7 @@ class _LeaderRow extends StatelessWidget {
             alignment: Alignment.center,
             child: Text(
               '$rank',
-              style: AppTypography.body(
-                size: 11,
-                weight: 700,
-                color: rankFg,
-              ),
+              style: AppTypography.body(size: 11, weight: 700, color: rankFg),
             ),
           ),
           const SizedBox(width: 10),
@@ -741,235 +596,6 @@ class _MyRankBar extends StatelessWidget {
             ),
           ),
           Icon(Icons.bar_chart, color: p.heroTextPrimary),
-        ],
-      ),
-    );
-  }
-}
-
-/// Slide 9 — Screen 26: Tournament Detail (`CHAMPIONS CHESS CUP 2025`).
-class TournamentDetailScreen extends StatelessWidget {
-  const TournamentDetailScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final s = context.strings;
-
-    return Scaffold(
-      backgroundColor: p.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            BrutalistTopBar(
-              title: s.tournamentTitle,
-              showBack: true,
-              trailing: Icon(Icons.share_outlined, color: p.textPrimary, size: 20),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    BrutalistCard(
-                      inverted: true,
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                Icons.emoji_events,
-                                size: 46,
-                                color: p.gold,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Align(
-                                      alignment: Alignment.centerRight,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          border: Border.all(
-                                            color: Colors.white54,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          s.ongoing,
-                                          style: AppTypography.body(
-                                            size: 8.5,
-                                            weight: 700,
-                                            color: p.heroTextPrimary,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    Text(
-                                      'CHAMPIONS\nCHESS CUP 2025',
-                                      style: AppTypography.display(
-                                        size: 26,
-                                        height: 0.96,
-                                        color: p.heroTextPrimary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-                          Wrap(
-                            spacing: 14,
-                            runSpacing: 8,
-                            children: [
-                              _MetaCol(title: '32', sub: s.players.toUpperCase()),
-                              _MetaCol(title: s.roundsSwiss, sub: 'SWISS'),
-                              const _MetaCol(title: '15+10', sub: 'TIME CONTROL'),
-                              const _MetaCol(title: 'JUN 1 - JUN 8', sub: 'DATES'),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    BrutalistCard(
-                      padding: const EdgeInsets.all(14),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  s.prizePool.toUpperCase(),
-                                  style: AppTypography.body(
-                                    size: 9.5,
-                                    color: p.textSecondary,
-                                  ),
-                                ),
-                                Text(
-                                  '\$50,000',
-                                  style: AppTypography.display(
-                                    size: 36,
-                                    color: p.textPrimary,
-                                  ),
-                                ),
-                                Text(
-                                  s.totalPrize,
-                                  style: AppTypography.body(
-                                    size: 10.5,
-                                    color: p.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Expanded(
-                            child: Column(
-                              children: const [
-                                _PrizeLine(place: '1st Place', amount: '\$20,000'),
-                                _PrizeLine(place: '2nd Place', amount: '\$12,000'),
-                                _PrizeLine(place: '3rd Place', amount: '\$8,000'),
-                                _PrizeLine(place: '4th Place', amount: '\$5,000'),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    BrutalistButton(
-                      label: s.viewLiveGames,
-                      trailingIcon: Icons.sensors,
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const LiveMatchScreen(),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MetaCol extends StatelessWidget {
-  const _MetaCol({required this.title, required this.sub});
-  final String title;
-  final String sub;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: AppTypography.body(
-            size: 10,
-            weight: 700,
-            color: p.heroTextPrimary,
-          ),
-        ),
-        Text(
-          sub,
-          style: AppTypography.body(
-            size: 7.5,
-            color: p.heroTextSecondary,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _PrizeLine extends StatelessWidget {
-  const _PrizeLine({required this.place, required this.amount});
-  final String place;
-  final String amount;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Flexible(
-            child: Text(
-              place,
-              overflow: TextOverflow.ellipsis,
-              style: AppTypography.body(size: 10.5, color: p.textSecondary),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            amount,
-            style: AppTypography.body(
-              size: 11,
-              weight: 700,
-              tabular: true,
-              color: p.textPrimary,
-            ),
-          ),
         ],
       ),
     );

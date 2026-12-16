@@ -33,8 +33,8 @@ mixin _AuthFlow<T extends StatefulWidget> on State<T> {
   /// True: go back to the screen that asked for sign-in.
   bool get returnAfterSignIn;
 
-  void toast(String text) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(text)));
+  void toast(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
   Future<bool> run(Future<void> Function(OnlineService svc) action) async {
     final OnlineService svc = OnlineScope.read(context);
@@ -73,9 +73,8 @@ mixin _AuthFlow<T extends StatefulWidget> on State<T> {
   /// Opens a sub-screen (create account, phone); it pops `true` once the
   /// player is signed in.
   Future<void> openChild(Widget screen) async {
-    final bool? ok = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(builder: (_) => screen),
-    );
+    final bool? ok = await Navigator.of(context)
+        .push<bool>(MaterialPageRoute<bool>(builder: (_) => screen));
     if (ok == true) done();
   }
 
@@ -392,7 +391,8 @@ class _CreateAccountScreenState extends State<CreateAccountScreen>
                     ),
                     const SizedBox(height: 12),
                     InkWell(
-                      onTap: () => setState(() => _acceptedTerms = !_acceptedTerms),
+                      onTap: () =>
+                          setState(() => _acceptedTerms = !_acceptedTerms),
                       child: Row(
                         children: [
                           Container(
@@ -400,8 +400,13 @@ class _CreateAccountScreenState extends State<CreateAccountScreen>
                             height: 18,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
-                              color: _acceptedTerms ? p.invertedFill : p.surface,
-                              border: Border.all(color: p.strongBorder, width: 1),
+                              color: _acceptedTerms
+                                  ? p.invertedFill
+                                  : p.surface,
+                              border: Border.all(
+                                color: p.strongBorder,
+                                width: 1,
+                              ),
                             ),
                             child: _acceptedTerms
                                 ? Icon(
@@ -586,8 +591,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen>
                           ? null
                           : () async {
                               final bool ok = await run(
-                                (svc) =>
-                                    svc.sendPasswordReset(_emailCtrl.text),
+                                (svc) => svc.sendPasswordReset(_emailCtrl.text),
                               );
                               if (ok && mounted) toast(s.online.resetSent);
                             },
@@ -690,11 +694,7 @@ class _SsoButtonsStack extends StatelessWidget {
           height: 44,
           leadingWidget: Text(
             'G',
-            style: AppTypography.body(
-              size: 15,
-              weight: 700,
-              color: p.info,
-            ),
+            style: AppTypography.body(size: 15, weight: 700, color: p.info),
           ),
           onPressed: onGoogle,
         ),
