@@ -1,6 +1,7 @@
 {
   "project_info": {
     "project_number": "916430712172",
+    "firebase_url": "https://chess-2157e-default-rtdb.firebaseio.com",
     "project_id": "chess-2157e",
     "storage_bucket": "chess-2157e.firebasestorage.app"
   },
@@ -12,7 +13,20 @@
           "package_name": "com.chess.uz.chess"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "916430712172-33tmh4kaau3a3nn9spe5h8af8vfcemlf.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.chess.uz.chess",
+            "certificate_hash": "3cffb7c8485ea52624a12a0be645d09725eb06b4"
+          }
+        },
+        {
+          "client_id": "916430712172-u4m0oujva1q1q02voijem95boeac9e8i.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyBVvC_UFNkK9-L8oh76ICFNm343g9BEe08"
@@ -20,7 +34,63 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "916430712172-u4m0oujva1q1q02voijem95boeac9e8i.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "916430712172-7oqhlob8obnbfeuruvr9ivn8jm4dl8iu.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.chess.uz.chess"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:916430712172:android:9a47f73a7b0a9c410fd749",
+        "android_client_info": {
+          "package_name": "com.zoyidov.chess"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "916430712172-s5gsfjd0n45cinhfjso1j5jamp4809i1.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.zoyidov.chess",
+            "certificate_hash": "3cffb7c8485ea52624a12a0be645d09725eb06b4"
+          }
+        },
+        {
+          "client_id": "916430712172-u4m0oujva1q1q02voijem95boeac9e8i.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBVvC_UFNkK9-L8oh76ICFNm343g9BEe08"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "916430712172-u4m0oujva1q1q02voijem95boeac9e8i.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "916430712172-7oqhlob8obnbfeuruvr9ivn8jm4dl8iu.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.chess.uz.chess"
+              }
+            }
+          ]
         }
       }
     }

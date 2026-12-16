@@ -46,27 +46,30 @@ class DefaultFirebaseOptions {
     messagingSenderId: '916430712172',
     projectId: 'chess-2157e',
     authDomain: 'chess-2157e.firebaseapp.com',
+    databaseURL: 'https://chess-2157e-default-rtdb.firebaseio.com',
     storageBucket: 'chess-2157e.firebasestorage.app',
     measurementId: 'G-VQNW22SMKJ',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyBVvC_UFNkK9-L8oh76ICFNm343g9BEe08',
-    appId: '1:916430712172:android:942e971ac7f1fa0a0fd749',
+    appId: '1:916430712172:android:9a47f73a7b0a9c410fd749',
     messagingSenderId: '916430712172',
     projectId: 'chess-2157e',
+    databaseURL: 'https://chess-2157e-default-rtdb.firebaseio.com',
     storageBucket: 'chess-2157e.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyBMXjm8fsUF9-0nnuMutrasfdRx5JBGkl4',
-    appId: '1:916430712172:ios:71fe042649f540220fd749',
+    appId: '1:916430712172:ios:386239bd77e5a7b40fd749',
     messagingSenderId: '916430712172',
     projectId: 'chess-2157e',
+    databaseURL: 'https://chess-2157e-default-rtdb.firebaseio.com',
     storageBucket: 'chess-2157e.firebasestorage.app',
-    iosBundleId: 'com.chess.uz.chess',
+    androidClientId: '916430712172-33tmh4kaau3a3nn9spe5h8af8vfcemlf.apps.googleusercontent.com',
+    iosClientId: '916430712172-rltalun253rr60in50c2s5gi6sop13kk.apps.googleusercontent.com',
+    iosBundleId: 'com.zoyidov.chess',
   );
-
   static const FirebaseOptions macos = FirebaseOptions(
     apiKey: 'AIzaSyBMXjm8fsUF9-0nnuMutrasfdRx5JBGkl4',
     appId: '1:916430712172:ios:71fe042649f540220fd749',
