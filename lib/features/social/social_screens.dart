@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../core/localization/online_strings.dart';
+import '../../core/online/online_models.dart';
+import '../../core/online/online_service.dart';
 import '../../core/state/app_settings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
@@ -7,6 +10,8 @@ import '../../core/widgets/brutalist_widgets.dart';
 import '../../core/widgets/chart_widgets.dart';
 import '../../core/widgets/chess_artwork.dart';
 import '../match/live_match_screens.dart';
+import '../online/friends_screen.dart';
+import '../online/online_lobby_screen.dart';
 
 /// Slide 9 — Screen 27: Community (`FRIENDS ACTIVITY`, `CHALLENGE A FRIEND`, `LIVE MATCHES`).
 class CommunityScreen extends StatelessWidget {
@@ -70,10 +75,11 @@ class CommunityScreen extends StatelessWidget {
               icon: Icon(Icons.emoji_events_outlined, color: p.textPrimary),
             ),
             trailing: IconButton(
+              key: const ValueKey('community-friends'),
               onPressed: () {
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(
-                    builder: (_) => const TournamentDetailScreen(),
+                    builder: (_) => const FriendsScreen(),
                   ),
                 );
               },
@@ -112,6 +118,41 @@ class CommunityScreen extends StatelessWidget {
                             Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 builder: (_) => const TournamentDetailScreen(),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: BrutalistButton(
+                          key: const ValueKey('community-online'),
+                          label: s.online.onlinePlay,
+                          height: 38,
+                          showArrow: false,
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const OnlineLobbyScreen(),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: BrutalistButton(
+                          label: s.online.friends,
+                          height: 38,
+                          showArrow: false,
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const FriendsScreen(),
                               ),
                             );
                           },
@@ -411,27 +452,119 @@ class LeaderboardScreen extends StatefulWidget {
 }
 
 class _LeaderboardScreenState extends State<LeaderboardScreen> {
-  bool _global = true;
-  int _period = 0;
+  Future<List<PlayerProfile>>? _board;
+  OnlineService? _svc;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final OnlineService svc = OnlineScope.of(context);
+    if (!identical(svc, _svc)) {
+      _svc = svc;
+      _board = svc.isAvailable ? svc.leaderboard() : null;
+    }
+  }
+
+  Future<void> _refresh() async {
+    final OnlineService? svc = _svc;
+    if (svc == null || !svc.isAvailable) return;
+    final Future<List<PlayerProfile>> f = svc.leaderboard();
+    setState(() => _board = f);
+    await f;
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = context.strings;
+    final o = s.online;
+    final OnlineService svc = OnlineScope.of(context);
+    final PlayerProfile? me = svc.profile;
 
-    const List<({int rank, String name, String elo, String delta, String init})>
-        players = [
-      (rank: 1, name: 'GM Magnus Carlsen', elo: '2886', delta: '+12', init: 'MC'),
-      (rank: 2, name: 'GM Hikaru Nakamura', elo: '2824', delta: '+8', init: 'HN'),
-      (rank: 3, name: 'GM Fabiano Caruana', elo: '2801', delta: '+5', init: 'FC'),
-      (rank: 4, name: 'GM Alireza Firouzja', elo: '2793', delta: '+2', init: 'AF'),
-      (rank: 5, name: 'GM Ian Nepomniachtchi', elo: '2789', delta: '+11', init: 'IN'),
-      (rank: 6, name: 'GM Ding Liren', elo: '2780', delta: '+3', init: 'DL'),
-      (rank: 7, name: 'GM Anish Giri', elo: '2765', delta: '+4', init: 'AG'),
-      (rank: 8, name: 'GM Levon Aronian', elo: '2756', delta: '+1', init: 'LA'),
-    ];
-
-    final List<String> periods = [s.weekly, s.monthly, s.allTime];
+    Widget body;
+    if (!svc.isAvailable) {
+      body = OnlineUnavailable(message: o.offlineMode);
+    } else {
+      body = FutureBuilder<List<PlayerProfile>>(
+        future: _board,
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snap.hasError) {
+            return Center(
+              child: Text(
+                o.error('unknown'),
+                style: AppTypography.body(size: 12, color: p.textSecondary),
+              ),
+            );
+          }
+          final List<PlayerProfile> players = snap.data ?? const [];
+          return RefreshIndicator(
+            onRefresh: _refresh,
+            child: ListView(
+              key: const ValueKey('leaderboard-list'),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            s.globalLeaderboard,
+                            style: AppTypography.display(
+                              size: 36,
+                              height: 0.94,
+                              color: p.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            s.globalLeaderboardSub,
+                            style: AppTypography.body(
+                              size: 11,
+                              color: p.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SculptedChessPiece(
+                      type: ChessPieceType.king,
+                      side: PieceSide.black,
+                      size: 80,
+                      withPlinth: true,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (players.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    child: Text(
+                      o.leaderboardEmpty,
+                      textAlign: TextAlign.center,
+                      style: AppTypography.body(
+                        size: 12,
+                        color: p.textSecondary,
+                      ),
+                    ),
+                  ),
+                for (int i = 0; i < players.length; i++)
+                  _LeaderRow(
+                    rank: i + 1,
+                    player: players[i],
+                    isMe: players[i].uid == me?.uid,
+                  ),
+              ],
+            ),
+          );
+        },
+      );
+    }
 
     return Scaffold(
       backgroundColor: p.background,
@@ -447,265 +580,168 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                 size: 20,
               ),
             ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              s.globalLeaderboard,
-                              style: AppTypography.display(
-                                size: 36,
-                                height: 0.94,
-                                color: p.textPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              s.globalLeaderboardSub,
-                              style: AppTypography.body(
-                                size: 11,
-                                color: p.textSecondary,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Row(
-                              children: [
-                                InkWell(
-                                  onTap: () => setState(() => _global = true),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 6,
-                                    ),
-                                    color: _global ? p.invertedFill : p.surface,
-                                    child: Text(
-                                      s.globalScope,
-                                      style: AppTypography.body(
-                                        size: 9.5,
-                                        weight: 700,
-                                        color: _global
-                                            ? p.invertedText
-                                            : p.textPrimary,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                InkWell(
-                                  onTap: () => setState(() => _global = false),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 6,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: !_global
-                                          ? p.invertedFill
-                                          : p.surface,
-                                      border: Border.all(color: p.border),
-                                    ),
-                                    child: Text(
-                                      s.countryScope,
-                                      style: AppTypography.body(
-                                        size: 9.5,
-                                        weight: 700,
-                                        color: !_global
-                                            ? p.invertedText
-                                            : p.textPrimary,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SculptedChessPiece(
-                        type: ChessPieceType.king,
-                        side: PieceSide.black,
-                        size: 80,
-                        withPlinth: true,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: List.generate(periods.length, (i) {
-                      final bool active = _period == i;
-                      return Expanded(
-                        child: InkWell(
-                          onTap: () => setState(() => _period = i),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            color: active ? p.invertedFill : p.surface,
-                            child: Text(
-                              periods[i],
-                              textAlign: TextAlign.center,
-                              style: AppTypography.body(
-                                size: 9.5,
-                                weight: 700,
-                                color:
-                                    active ? p.invertedText : p.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    }),
-                  ),
-                  const SizedBox(height: 10),
-                  ...players.map((pl) {
-                    final Color rankBg = switch (pl.rank) {
-                      1 => p.gold,
-                      2 => p.silver,
-                      3 => p.bronze,
-                      _ => p.surfaceSecondary,
-                    };
-                    final Color rankFg = pl.rank <= 3
-                        ? AppColors.pureWhite
-                        : p.textPrimary;
-
-                    return Container(
-                      padding: const EdgeInsets.symmetric(vertical: 9),
-                      decoration: BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(color: p.border, width: 1),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 26,
-                            height: 26,
-                            color: rankBg,
-                            alignment: Alignment.center,
-                            child: Text(
-                              '${pl.rank}',
-                              style: AppTypography.body(
-                                size: 11,
-                                weight: 700,
-                                color: rankFg,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          PlayerAvatar(initials: pl.init, size: 30),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              pl.name,
-                              style: AppTypography.body(
-                                size: 12,
-                                weight: 600,
-                                color: p.textPrimary,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          Text(
-                            pl.elo,
-                            style: AppTypography.body(
-                              size: 12,
-                              weight: 700,
-                              tabular: true,
-                              color: p.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            pl.delta,
-                            style: AppTypography.body(
-                              size: 10.5,
-                              weight: 600,
-                              color: p.positive,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  }),
-                ],
+            Expanded(child: body),
+            if (me != null)
+              FutureBuilder<List<PlayerProfile>>(
+                future: _board,
+                builder: (context, snap) {
+                  final int idx = (snap.data ?? const <PlayerProfile>[])
+                      .indexWhere((pl) => pl.uid == me.uid);
+                  return _MyRankBar(
+                    profile: me,
+                    rank: idx < 0 ? null : idx + 1,
+                  );
+                },
               ),
-            ),
-
-            // Sticky dark YOUR RANK 32 bar
-            Container(
-              color: p.heroBackground,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Row(
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        s.yourRank,
-                        style: AppTypography.body(
-                          size: 8.5,
-                          color: p.heroTextSecondary,
-                        ),
-                      ),
-                      Text(
-                        '32',
-                        style: AppTypography.display(
-                          size: 28,
-                          color: p.heroTextPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(width: 16),
-                  const PlayerAvatar(initials: 'Y', size: 34, inverted: true),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          s.you,
-                          style: AppTypography.body(
-                            size: 12.5,
-                            weight: 700,
-                            color: p.heroTextPrimary,
-                          ),
-                        ),
-                        Row(
-                          children: [
-                            Text(
-                              '2468',
-                              style: AppTypography.body(
-                                size: 11,
-                                tabular: true,
-                                color: p.heroTextPrimary,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              '↑ 6',
-                              style: AppTypography.body(
-                                size: 10.5,
-                                weight: 700,
-                                color: p.positive,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  Icon(Icons.bar_chart, color: p.heroTextPrimary),
-                ],
-              ),
-            ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _LeaderRow extends StatelessWidget {
+  const _LeaderRow({
+    required this.rank,
+    required this.player,
+    required this.isMe,
+  });
+
+  final int rank;
+  final PlayerProfile player;
+  final bool isMe;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final Color rankBg = switch (rank) {
+      1 => p.gold,
+      2 => p.silver,
+      3 => p.bronze,
+      _ => p.surfaceSecondary,
+    };
+    final Color rankFg = rank <= 3 ? AppColors.pureWhite : p.textPrimary;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
+      decoration: BoxDecoration(
+        color: isMe ? p.surfaceSecondary : null,
+        border: Border(bottom: BorderSide(color: p.border, width: 1)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 26,
+            height: 26,
+            color: rankBg,
+            alignment: Alignment.center,
+            child: Text(
+              '$rank',
+              style: AppTypography.body(
+                size: 11,
+                weight: 700,
+                color: rankFg,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          PlayerAvatar(initials: player.initials, size: 30),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              isMe
+                  ? '${player.displayName} (${context.strings.online.you})'
+                  : player.displayName,
+              style: AppTypography.body(
+                size: 12,
+                weight: isMe ? 700 : 600,
+                color: p.textPrimary,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          Text(
+            '${player.gamesPlayed} ${context.strings.online.games}',
+            style: AppTypography.body(size: 10, color: p.textSecondary),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            '${player.rating}',
+            style: AppTypography.body(
+              size: 12,
+              weight: 700,
+              tabular: true,
+              color: p.textPrimary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MyRankBar extends StatelessWidget {
+  const _MyRankBar({required this.profile, required this.rank});
+
+  final PlayerProfile profile;
+  final int? rank;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final s = context.strings;
+    return Container(
+      color: p.heroBackground,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                s.yourRank,
+                style: AppTypography.body(
+                  size: 8.5,
+                  color: p.heroTextSecondary,
+                ),
+              ),
+              Text(
+                rank == null ? '—' : '$rank',
+                style: AppTypography.display(
+                  size: 28,
+                  color: p.heroTextPrimary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(width: 16),
+          PlayerAvatar(initials: profile.initials, size: 34, inverted: true),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  profile.displayName,
+                  style: AppTypography.body(
+                    size: 12.5,
+                    weight: 700,
+                    color: p.heroTextPrimary,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  '${profile.rating}',
+                  style: AppTypography.body(
+                    size: 11,
+                    tabular: true,
+                    color: p.heroTextPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Icon(Icons.bar_chart, color: p.heroTextPrimary),
+        ],
       ),
     );
   }

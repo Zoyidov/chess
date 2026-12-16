@@ -1,12 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../../core/app_runtime.dart';
 import '../../core/localization/app_strings.dart';
+import '../../core/localization/online_strings.dart';
+import '../../core/online/online_models.dart';
+import '../../core/online/online_service.dart';
 import '../../core/state/app_settings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/brutalist_widgets.dart';
 import '../../core/widgets/chart_widgets.dart';
 import '../../core/widgets/chess_artwork.dart';
+import '../auth/auth_screens.dart';
+import '../online/friends_screen.dart';
+import '../online/online_history_screen.dart';
 import '../onboarding/splash_screen.dart';
 
 /// Slide 10 — Screen 28: Profile (`Daniel Kim`, `RAPID RATING 1460`, `PLAY STYLE`, `ACHIEVEMENTS`).
@@ -17,7 +24,11 @@ class ProfileScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = context.strings;
+    final o = s.online;
     final settings = context.settings;
+    final OnlineService svc = OnlineScope.of(context);
+    final PlayerProfile? me = svc.profile;
+    String stat(int? v) => v == null ? '—' : '$v';
 
     return SafeArea(
       child: Column(
@@ -45,51 +56,90 @@ class ProfileScreen extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      const PlayerAvatar(initials: 'DK', size: 64),
+                      PlayerAvatar(
+                        initials: me?.initials ?? '?',
+                        size: 64,
+                      ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              'Daniel Kim',
-                              style: AppTypography.body(
-                                size: 17,
-                                weight: 700,
-                                color: p.textPrimary,
-                              ),
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    me?.displayName ?? o.guest,
+                                    key: const ValueKey('profile-name'),
+                                    style: AppTypography.body(
+                                      size: 17,
+                                      weight: 700,
+                                      color: p.textPrimary,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                if (me != null)
+                                  IconButton(
+                                    key: const ValueKey('edit-name'),
+                                    visualDensity: VisualDensity.compact,
+                                    tooltip: o.editName,
+                                    onPressed: () =>
+                                        showEditNameDialog(context, me),
+                                    icon: Icon(
+                                      Icons.edit_outlined,
+                                      size: 16,
+                                      color: p.textSecondary,
+                                    ),
+                                  ),
+                              ],
                             ),
                             const SizedBox(height: 4),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              color: p.invertedFill,
-                              child: Text(
-                                '♛ ${s.proMember}',
+                            if (me != null)
+                              InkWell(
+                                onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const FriendsScreen(),
+                                  ),
+                                ),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  color: p.invertedFill,
+                                  child: Text(
+                                    '${o.yourCode}: ${me.friendCode}',
+                                    style: AppTypography.body(
+                                      size: 9.5,
+                                      weight: 600,
+                                      color: p.invertedText,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            else if (svc.isAvailable)
+                              BrutalistButton(
+                                key: const ValueKey('profile-sign-in'),
+                                label: o.signIn,
+                                height: 34,
+                                showArrow: false,
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const SignInScreen(
+                                      returnAfterSignIn: true,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            else
+                              Text(
+                                o.offlineMode,
                                 style: AppTypography.body(
-                                  size: 9.5,
-                                  weight: 600,
-                                  color: p.invertedText,
+                                  size: 10,
+                                  color: p.textSecondary,
                                 ),
                               ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '🇰🇷 South Korea',
-                              style: AppTypography.body(
-                                size: 11,
-                                color: p.textPrimary,
-                              ),
-                            ),
-                            Text(
-                              s.memberSince,
-                              style: AppTypography.body(
-                                size: 10,
-                                color: p.textSecondary,
-                              ),
-                            ),
                           ],
                         ),
                       ),
@@ -102,7 +152,7 @@ class ProfileScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
 
-                  // Dark RAPID RATING card
+                  // Dark RATING card
                   BrutalistCard(
                     inverted: true,
                     padding: const EdgeInsets.all(14),
@@ -112,51 +162,41 @@ class ProfileScreen extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              s.rapidRating,
+                              o.ratingLabel,
                               style: AppTypography.body(
                                 size: 9,
                                 color: p.heroTextSecondary,
                               ),
                             ),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.baseline,
-                              textBaseline: TextBaseline.alphabetic,
-                              children: [
-                                Text(
-                                  '1460',
-                                  style: AppTypography.display(
-                                    size: 38,
-                                    color: p.heroTextPrimary,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  '↑ 24',
-                                  style: AppTypography.body(
-                                    size: 11,
-                                    weight: 700,
-                                    color: p.positive,
-                                  ),
-                                ),
-                              ],
-                            ),
                             Text(
-                              s.bestRating,
-                              style: AppTypography.body(
-                                size: 9.5,
-                                color: p.heroTextSecondary,
+                              me == null ? '—' : '${me.rating}',
+                              key: const ValueKey('profile-rating'),
+                              style: AppTypography.display(
+                                size: 38,
+                                color: p.heroTextPrimary,
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: SparklineChart(
-                            values: const [1200, 1290, 1340, 1370, 1410, 1460],
-                            lineColor: p.heroTextPrimary,
-                            showGrid: true,
-                            height: 62,
-                          ),
+                        const Spacer(),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              me == null ? '—' : '${me.winRate}%',
+                              style: AppTypography.display(
+                                size: 28,
+                                color: p.heroTextPrimary,
+                              ),
+                            ),
+                            Text(
+                              s.winRate,
+                              style: AppTypography.body(
+                                size: 9,
+                                color: p.heroTextSecondary,
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -171,13 +211,27 @@ class ProfileScreen extends StatelessWidget {
                     ),
                     child: Row(
                       children: [
-                        _ProfileStat(label: s.gamesCaps, val: '568', color: p.textPrimary),
-                        _ProfileStat(label: s.winsTab, val: '312', color: p.positive),
-                        _ProfileStat(label: s.lossesTab, val: '198', color: p.negative),
-                        _ProfileStat(label: s.drawsTab, val: '58', color: p.textPrimary),
+                        _ProfileStat(label: s.gamesCaps, val: stat(me?.gamesPlayed), color: p.textPrimary),
+                        _ProfileStat(label: s.winsTab, val: stat(me?.wins), color: p.positive),
+                        _ProfileStat(label: s.lossesTab, val: stat(me?.losses), color: p.negative),
+                        _ProfileStat(label: s.drawsTab, val: stat(me?.draws), color: p.textPrimary),
                       ],
                     ),
                   ),
+                  if (me != null) ...[
+                    const SizedBox(height: 10),
+                    BrutalistButton(
+                      key: const ValueKey('online-history'),
+                      label: o.history,
+                      outlined: true,
+                      height: 40,
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const OnlineHistoryScreen(),
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 10),
 
                   // PLAY STYLE + FAVORITE OPENING
@@ -710,11 +764,56 @@ class _AchievementCategory extends StatelessWidget {
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
+  static void _toast(BuildContext context, String text) => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(text)));
+
+  static Future<void> _confirmDelete(
+    BuildContext context,
+    OnlineService svc,
+  ) async {
+    final OnlineStrings o = context.strings.online;
+    final bool? yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(o.deleteAccount),
+        content: Text(o.deleteAccountConfirm),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(o.cancel),
+          ),
+          FilledButton(
+            key: const ValueKey('confirm-delete'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(o.delete),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !context.mounted) return;
+    try {
+      await AppRuntime.push?.beforeSignOut();
+      await svc.deleteAccount();
+      if (!context.mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(builder: (_) => const SplashScreen()),
+        (route) => false,
+      );
+    } on OnlineException catch (e) {
+      if (context.mounted) _toast(context, o.error(e.code));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = context.strings;
+    final o = s.online;
     final settings = context.settings;
+    final OnlineService svc = OnlineScope.of(context);
+    final PlayerProfile? me = svc.profile;
+    final OnlineUser? user = svc.user;
 
     final List<({BoardThemeType type, String label})> themes = [
       (type: BoardThemeType.classic, label: s.classicTheme),
@@ -763,10 +862,15 @@ class SettingsScreen extends StatelessWidget {
                       value: settings.backgroundMusic,
                       onChanged: settings.setBackgroundMusic,
                     ),
-                    _ActionRow(
+                    _SwitchRow(
+                      key: const ValueKey('notifications-switch'),
                       icon: Icons.notifications_none,
                       label: s.notifications,
-                      onTap: () {},
+                      value: settings.notificationsEnabled,
+                      onChanged: (v) {
+                        settings.setNotificationsEnabled(v);
+                        AppRuntime.push?.setEnabled(v);
+                      },
                     ),
                     _SwitchRow(
                       icon: Icons.vibration,
@@ -895,40 +999,82 @@ class SettingsScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    _ActionRow(
-                      icon: Icons.person_outline,
-                      label: s.editProfile,
-                      onTap: () {},
-                    ),
-                    _ActionRow(
-                      icon: Icons.lock_outline,
-                      label: s.changePassword,
-                      onTap: () {},
-                    ),
-                    _ActionRow(
-                      icon: Icons.link,
-                      label: s.linkedAccounts,
-                      onTap: () {},
-                    ),
-                    _ActionRow(
-                      icon: Icons.privacy_tip_outlined,
-                      label: s.privacyPolicy,
-                      onTap: () {},
-                    ),
-                    _ActionRow(
-                      icon: Icons.logout,
-                      label: s.logOut,
-                      textColor: p.negative,
-                      showChevron: false,
-                      onTap: () {
-                        Navigator.of(context).pushAndRemoveUntil(
+                    if (me != null && user != null) ...[
+                      Text(
+                        user.email ?? user.phone ?? me.displayName,
+                        style: AppTypography.body(
+                          size: 11,
+                          color: p.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      _ActionRow(
+                        icon: Icons.person_outline,
+                        label: o.editName,
+                        onTap: () => showEditNameDialog(context, me),
+                      ),
+                      if (user.email != null)
+                        _ActionRow(
+                          icon: Icons.lock_outline,
+                          label: s.changePassword,
+                          onTap: () async {
+                            try {
+                              await svc.sendPasswordReset(user.email!);
+                              if (context.mounted) _toast(context, o.resetSent);
+                            } on OnlineException catch (e) {
+                              if (context.mounted) {
+                                _toast(context, o.error(e.code));
+                              }
+                            }
+                          },
+                        ),
+                      _ActionRow(
+                        icon: Icons.people_outline,
+                        label: o.friends,
+                        onTap: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
-                            builder: (_) => const SplashScreen(),
+                            builder: (_) => const FriendsScreen(),
                           ),
-                          (route) => false,
-                        );
-                      },
-                    ),
+                        ),
+                      ),
+                      _ActionRow(
+                        key: const ValueKey('sign-out'),
+                        icon: Icons.logout,
+                        label: s.logOut,
+                        textColor: p.negative,
+                        showChevron: false,
+                        onTap: () async {
+                          await AppRuntime.push?.beforeSignOut();
+                          await svc.signOut();
+                          if (!context.mounted) return;
+                          Navigator.of(context).pushAndRemoveUntil(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const SignInScreen(),
+                            ),
+                            (route) => false,
+                          );
+                        },
+                      ),
+                      _ActionRow(
+                        key: const ValueKey('delete-account'),
+                        icon: Icons.delete_outline,
+                        label: o.deleteAccount,
+                        textColor: p.negative,
+                        showChevron: false,
+                        onTap: () => _confirmDelete(context, svc),
+                      ),
+                    ] else
+                      _ActionRow(
+                        key: const ValueKey('settings-sign-in'),
+                        icon: Icons.login,
+                        label: o.signIn,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                const SignInScreen(returnAfterSignIn: true),
+                          ),
+                        ),
+                      ),
                     const SizedBox(height: 18),
                     Text(
                       s.appVersion,
@@ -951,6 +1097,7 @@ class SettingsScreen extends StatelessWidget {
 
 class _SwitchRow extends StatelessWidget {
   const _SwitchRow({
+    super.key,
     required this.icon,
     required this.label,
     required this.value,
@@ -1000,6 +1147,7 @@ class _SwitchRow extends StatelessWidget {
 
 class _ActionRow extends StatelessWidget {
   const _ActionRow({
+    super.key,
     required this.icon,
     required this.label,
     required this.onTap,
@@ -1048,5 +1196,52 @@ class _ActionRow extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+
+/// Lets the player change the name other players see.
+Future<void> showEditNameDialog(BuildContext context, PlayerProfile me) async {
+  final OnlineStrings o = context.strings.online;
+  final TextEditingController ctrl = TextEditingController(
+    text: me.displayName,
+  );
+  final String? name = await showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(o.editName),
+      content: TextField(
+        key: const ValueKey('name-field'),
+        controller: ctrl,
+        autofocus: true,
+        maxLength: 24,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: Text(o.cancel),
+        ),
+        FilledButton(
+          key: const ValueKey('save-name'),
+          onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
+          child: Text(o.save),
+        ),
+      ],
+    ),
+  );
+  ctrl.dispose();
+  if (name == null || !context.mounted) return;
+  if (name.isEmpty) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(o.nameRequired)));
+    return;
+  }
+  try {
+    await OnlineScope.read(context).updateDisplayName(name);
+  } on OnlineException catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(o.error(e.code))));
+    }
   }
 }

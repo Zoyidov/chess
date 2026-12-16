@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../../core/chess/chess_ai.dart';
 import '../../core/chess/chess_game.dart';
 import '../../core/localization/app_strings.dart';
+import '../../core/localization/online_strings.dart';
 import '../../core/state/app_settings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
@@ -1325,6 +1326,16 @@ class MatchFinishedScreen extends StatelessWidget {
                         ),
                       ],
                     ),
+                    if (sum.ratingChange != null) ...[
+                      const SizedBox(height: 10),
+                      _StatCard(
+                        key: const ValueKey('rating-change'),
+                        label: s.online.ratingLabel,
+                        value: s.online.ratingChange(sum.ratingChange!),
+                        caption: s.online.onlinePlay,
+                        valueSize: 20,
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     BrutalistCard(
                       padding: const EdgeInsets.all(14),
@@ -1515,6 +1526,7 @@ class MatchFinishedScreen extends StatelessWidget {
 
 class _StatCard extends StatelessWidget {
   const _StatCard({
+    super.key,
     required this.label,
     required this.value,
     required this.caption,
