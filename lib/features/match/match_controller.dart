@@ -60,6 +60,9 @@ class MatchController extends ChangeNotifier {
   int _generation = 0;
   late Map<PieceSide, Duration> _remaining;
   final Stopwatch _turnWatch = Stopwatch();
+
+  /// Ticks while a clock runs, so the UI can redraw only the clocks.
+  final ValueNotifier<int> clockTick = ValueNotifier<int>(0);
   Timer? _ticker;
   Timer? _aiTimer;
   bool _disposed = false;
@@ -278,7 +281,10 @@ class MatchController extends ChangeNotifier {
     _turnWatch
       ..reset()
       ..start();
-    _ticker ??= Timer.periodic(const Duration(milliseconds: 200), (_) => _tick());
+    _ticker ??= Timer.periodic(
+      const Duration(milliseconds: 200),
+      (_) => _tick(),
+    );
   }
 
   void _stopTurnClock(PieceSide side, {required bool addIncrement}) {
@@ -311,7 +317,9 @@ class MatchController extends ChangeNotifier {
       _endGame();
       return;
     }
-    notifyListeners();
+    // Only the clocks change: listeners of [clockTick] redraw them without
+    // rebuilding the board.
+    clockTick.value++;
   }
 
   /// Test hook: advances the side to move's clock as if [d] had passed.
@@ -351,7 +359,11 @@ class MatchController extends ChangeNotifier {
   }
 
   static Future<String?> _defaultFinder(String fen, int level) =>
-      compute(ChessAi.bestMoveUci, (fen, level));
+      // `compute` would run on the UI thread on the web, so use the search
+      // that yields to the event loop there.
+      kIsWeb
+      ? ChessAi.bestMoveUciAsync(fen, level)
+      : compute(ChessAi.bestMoveUci, (fen, level));
 
   @override
   void dispose() {
@@ -359,6 +371,7 @@ class MatchController extends ChangeNotifier {
     _generation++;
     _stopTicker();
     _aiTimer?.cancel();
+    clockTick.dispose();
     super.dispose();
   }
 }

@@ -675,6 +675,78 @@ class AppStrings {
         ru: 'Освойте технику эндшпиля и доводите перевес до победы.',
         en: 'Master the endgame techniques and convert your advantage.',
       );
+  String levelN(int n) =>
+      _pick(uz: '$n-DARAJA', ru: 'УРОВЕНЬ $n', en: 'LEVEL $n');
+  String lessonsDoneOf(int done, int total) => _pick(
+    uz: '$total tadan $done ta dars tugatildi',
+    ru: 'Пройдено уроков: $done из $total',
+    en: '$done of $total lessons done',
+  );
+  String lessonMeta(String topic, int index, int total) => _pick(
+    uz: '$topic • $total tadan $index-dars',
+    ru: '$topic • Урок $index из $total',
+    en: '$topic • Lesson $index of $total',
+  );
+  String stepOf(int step, int total) => _pick(
+    uz: 'QADAM $step / $total',
+    ru: 'ШАГ $step / $total',
+    en: 'STEP $step / $total',
+  );
+  String get nextStep => _pick(uz: 'KEYINGISI', ru: 'ДАЛЕЕ', en: 'NEXT');
+  String get finishLesson =>
+      _pick(uz: 'DARSNI TUGATISH', ru: 'ЗАВЕРШИТЬ УРОК', en: 'FINISH LESSON');
+  String get startLesson =>
+      _pick(uz: 'DARSNI BOSHLASH', ru: 'НАЧАТЬ УРОК', en: 'START LESSON');
+  String get exerciseLabel =>
+      _pick(uz: 'MASHQ', ru: 'УПРАЖНЕНИЕ', en: 'EXERCISE');
+  String get theoryLabel => _pick(uz: 'NAZARIYA', ru: 'ТЕОРИЯ', en: 'THEORY');
+  String get tryAgain => _pick(uz: 'Qaytadan', ru: 'Заново', en: 'Try again');
+  String get exerciseDone => _pick(
+    uz: 'Barakalla, to‘g‘ri!',
+    ru: 'Отлично, верно!',
+    en: 'Well done, that’s right!',
+  );
+  String get goodMoveKeepGoing => _pick(
+    uz: 'To‘g‘ri, davom eting',
+    ru: 'Верно, продолжайте',
+    en: 'Right, keep going',
+  );
+  String get notThisMove => _pick(
+    uz: 'Bu yurish emas, yana urinib ko‘ring',
+    ru: 'Не этот ход, попробуйте ещё',
+    en: 'Not that move, try again',
+  );
+  String get thatIsStalemate => _pick(
+    uz: 'Bu pat – durang! Boshqa yurishni toping',
+    ru: 'Это пат, ничья! Найдите другой ход',
+    en: 'That’s stalemate, a draw! Find another move',
+  );
+  String get notMateYet => _pick(
+    uz: 'Bu mat emas, yana urinib ko‘ring',
+    ru: 'Это не мат, попробуйте ещё',
+    en: 'That’s not mate, try again',
+  );
+  String get completedLabel =>
+      _pick(uz: 'Tugatilgan', ru: 'Пройден', en: 'Completed');
+  String get allLessonsDone => _pick(
+    uz: 'Barcha darslar tugatildi! Istalganini qayta o‘tishingiz mumkin.',
+    ru: 'Все уроки пройдены! Любой можно пройти заново.',
+    en: 'All lessons done! You can replay any of them.',
+  );
+  String get learnerBeginner => _pick(
+    uz: 'Boshlovchi o‘rganuvchi',
+    ru: 'Начинающий ученик',
+    en: 'Beginner Learner',
+  );
+  String get learnerIntermediate => _pick(
+    uz: 'O‘rta darajadagi o‘rganuvchi',
+    ru: 'Ученик среднего уровня',
+    en: 'Intermediate Learner',
+  );
+  String get learnerAdvanced => advancedLearner;
+  String get mistakesLabel =>
+      _pick(uz: 'Xatolar', ru: 'Ошибки', en: 'Mistakes');
+
   String lessonsCount(int count) => _pick(
         uz: '$count dars',
         ru: '$count уроков',

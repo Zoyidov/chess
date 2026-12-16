@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../chess/piece.dart';
@@ -9,7 +10,6 @@ import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 
 export '../chess/piece.dart';
-
 
 /// Sculpted high-contrast monochrome 3D-shaded chess piece illustration.
 /// Used across Splash, Onboarding, Auth, Dashboard, Academy, Puzzles, and Profile.
@@ -99,7 +99,9 @@ class _SculptedPiecePainter extends CustomPainter {
     // Subtle ground contact shadow
     if (!withPlinth) {
       final Paint shadowPaint = Paint()
-        ..color = (isDarkSurface ? Colors.white : Colors.black).withValues(alpha: 0.14)
+        ..color = (isDarkSurface ? Colors.white : Colors.black).withValues(
+          alpha: 0.14,
+        )
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5);
       canvas.drawOval(
         Rect.fromCenter(
@@ -140,7 +142,8 @@ class _SculptedPiecePainter extends CustomPainter {
     canvas.drawPath(silhouette, fillPaint);
 
     // Crisp rim outline for neo-brutalist edge separation
-    final Color edgeColor = rimColor ??
+    final Color edgeColor =
+        rimColor ??
         (side == PieceSide.black
             ? (isDarkSurface ? Colors.white54 : Colors.black)
             : Colors.black54);
@@ -155,7 +158,9 @@ class _SculptedPiecePainter extends CustomPainter {
     canvas.save();
     canvas.clipPath(silhouette);
     final Paint shine = Paint()
-      ..color = Colors.white.withValues(alpha: side == PieceSide.black ? 0.22 : 0.45)
+      ..color = Colors.white.withValues(
+        alpha: side == PieceSide.black ? 0.22 : 0.45,
+      )
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5);
     canvas.drawRect(
       Rect.fromLTWH(
@@ -337,7 +342,8 @@ class _DiagonalSplitPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DiagonalSplitPainter oldDelegate) =>
-      oldDelegate.darkColor != darkColor || oldDelegate.lightColor != lightColor;
+      oldDelegate.darkColor != darkColor ||
+      oldDelegate.lightColor != lightColor;
 }
 
 /// Perspective monochrome checkerboard floor (used on Splash, Forgot Password, Continue Match).
@@ -356,9 +362,7 @@ class PerspectiveChessboardStrip extends StatelessWidget {
     return SizedBox(
       height: height,
       width: double.infinity,
-      child: CustomPaint(
-        painter: _PerspectiveBoardPainter(fadeTop: fadeTop),
-      ),
+      child: CustomPaint(painter: _PerspectiveBoardPainter(fadeTop: fadeTop)),
     );
   }
 }
@@ -474,7 +478,8 @@ class _IsometricGridPainter extends CustomPainter {
         final bool light = (r + c).isEven;
         canvas.drawPath(
           p,
-          Paint()..color = light ? const Color(0xFFF2F2F2) : const Color(0xFF141414),
+          Paint()
+            ..color = light ? const Color(0xFFF2F2F2) : const Color(0xFF141414),
         );
         canvas.drawPath(
           p,
@@ -491,8 +496,10 @@ class _IsometricGridPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-/// Interactive Neo-Brutalist 8x8 Chessboard matching the Dribbble Live Match & Puzzle screens.
-class ChessBoardWidget extends StatelessWidget {
+/// Interactive Neo-Brutalist 8x8 chessboard used by the live match, puzzles,
+/// analysis and lessons. Pieces slide when a move is played, captured pieces
+/// fade out, a king in check glows, and pieces can be tapped or dragged.
+class ChessBoardWidget extends StatefulWidget {
   const ChessBoardWidget({
     super.key,
     required this.board,
@@ -505,6 +512,8 @@ class ChessBoardWidget extends StatelessWidget {
     this.hintSquares = const <int>{},
     this.flipped = false,
     this.showCoordinates = true,
+    this.enableDrag = true,
+    this.animationDuration = const Duration(milliseconds: 220),
     this.onSquareTap,
   });
 
@@ -526,46 +535,161 @@ class ChessBoardWidget extends StatelessWidget {
   final bool flipped;
   final bool showCoordinates;
 
+  /// Lets the player drag a piece; a drop is reported as two taps (the piece's
+  /// square, then the target), so callers only need [onSquareTap].
+  final bool enableDrag;
+  final Duration animationDuration;
+
   /// Called with the real board square (0 = a8), regardless of [flipped].
   final ValueChanged<int>? onSquareTap;
 
   @override
+  State<ChessBoardWidget> createState() => _ChessBoardWidgetState();
+}
+
+class _Slide {
+  const _Slide(this.piece, this.from, this.to);
+  final BoardPiece piece;
+  final int from;
+  final int to;
+}
+
+class _ChessBoardWidgetState extends State<ChessBoardWidget>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _anim =
+      AnimationController(vsync: this, duration: widget.animationDuration)
+        ..addStatusListener((status) {
+          if (status == AnimationStatus.completed && mounted) setState(() {});
+        });
+  List<_Slide> _slides = const <_Slide>[];
+  List<(BoardPiece, int)> _fading = const <(BoardPiece, int)>[];
+
+  int? _dragFrom;
+  Offset? _dragPos;
+  bool _dropped = false;
+
+  @override
+  void dispose() {
+    _anim.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant ChessBoardWidget old) {
+    super.didUpdateWidget(old);
+    final bool dropped = _dropped;
+    _dropped = false;
+    final int? from = widget.lastMoveFrom;
+    final int? to = widget.lastMoveTo;
+    if (from == null || to == null) return;
+    if (from == old.lastMoveFrom &&
+        to == old.lastMoveTo &&
+        _sameBoard(old.board, widget.board)) {
+      return;
+    }
+    final BoardPiece? moved = _at(widget.board, to);
+    final BoardPiece? before = _at(old.board, from);
+    // Only a forward move animates: the piece left [from] and now stands on
+    // [to]. Undo and new games simply redraw.
+    if (moved == null ||
+        before == null ||
+        before.side != moved.side ||
+        _at(widget.board, from) != null) {
+      return;
+    }
+    final List<_Slide> slides = <_Slide>[if (!dropped) _Slide(moved, from, to)];
+    final List<(BoardPiece, int)> fading = <(BoardPiece, int)>[];
+    final BoardPiece? taken = _at(old.board, to);
+    if (taken != null && taken.side != moved.side) fading.add((taken, to));
+    // En passant: a pawn moved diagonally onto an empty square.
+    if (before.type == ChessPieceType.pawn &&
+        taken == null &&
+        from % 8 != to % 8) {
+      final int victim = (from ~/ 8) * 8 + to % 8;
+      final BoardPiece? v = _at(old.board, victim);
+      if (v != null) fading.add((v, victim));
+    }
+    // Castling: the rook slides too.
+    if (moved.type == ChessPieceType.king && (to % 8 - from % 8).abs() == 2) {
+      final int row = to ~/ 8;
+      final bool kingSide = to % 8 > from % 8;
+      final int rookFrom = row * 8 + (kingSide ? 7 : 0);
+      final int rookTo = row * 8 + (kingSide ? 5 : 3);
+      final BoardPiece? rook = _at(widget.board, rookTo);
+      if (rook != null) slides.add(_Slide(rook, rookFrom, rookTo));
+    }
+    if (slides.isEmpty && fading.isEmpty) return;
+    _slides = slides;
+    _fading = fading;
+    _anim.duration = widget.animationDuration;
+    _anim.forward(from: 0);
+  }
+
+  static BoardPiece? _at(List<BoardPiece?> b, int i) =>
+      i >= 0 && i < b.length ? b[i] : null;
+
+  static bool _sameBoard(List<BoardPiece?> a, List<BoardPiece?> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  Offset _origin(int square, double cell) {
+    final int cellIndex = widget.flipped ? 63 - square : square;
+    return Offset((cellIndex % 8) * cell, (cellIndex ~/ 8) * cell);
+  }
+
+  int? _squareAt(Offset local, double size) {
+    if (local.dx < 0 || local.dy < 0 || local.dx >= size || local.dy >= size) {
+      return null;
+    }
+    final double cell = size / 8;
+    final int cellIndex = (local.dy ~/ cell) * 8 + (local.dx ~/ cell);
+    return widget.flipped ? 63 - cellIndex : cellIndex;
+  }
+
+  void _tap(int square) => widget.onSquareTap?.call(square);
+
+  @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final (Color lightSq, Color darkSq) = boardTheme.colors;
-    final List<String> files = flipped
+    final List<String> files = widget.flipped
         ? const ['H', 'G', 'F', 'E', 'D', 'C', 'B', 'A']
         : const ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+
+    Widget fileRow(EdgeInsets padding) => Padding(
+      padding: padding,
+      child: Row(
+        children: [
+          for (final String f in files)
+            Expanded(
+              child: Center(
+                child: Text(
+                  f,
+                  style: AppTypography.body(
+                    size: 9,
+                    weight: 600,
+                    color: p.textSecondary,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (showCoordinates)
-          Padding(
-            padding: const EdgeInsets.only(left: 16, bottom: 4),
-            child: Row(
-              children: files
-                  .map(
-                    (f) => Expanded(
-                      child: Center(
-                        child: Text(
-                          f,
-                          style: AppTypography.body(
-                            size: 9,
-                            weight: 600,
-                            color: p.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ),
+        if (widget.showCoordinates)
+          fileRow(const EdgeInsets.only(left: 16, bottom: 4)),
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            if (showCoordinates)
+            if (widget.showCoordinates)
               SizedBox(
                 width: 16,
                 child: AspectRatio(
@@ -575,7 +699,7 @@ class ChessBoardWidget extends StatelessWidget {
                       return Expanded(
                         child: Center(
                           child: Text(
-                            '${flipped ? row + 1 : 8 - row}',
+                            '${widget.flipped ? row + 1 : 8 - row}',
                             style: AppTypography.body(
                               size: 9,
                               weight: 600,
@@ -592,126 +716,414 @@ class ChessBoardWidget extends StatelessWidget {
               child: AspectRatio(
                 aspectRatio: 1,
                 child: Container(
+                  key: const ValueKey('board-surface'),
                   decoration: BoxDecoration(
                     border: Border.all(color: p.strongBorder, width: 1.5),
+                    boxShadow: const <BoxShadow>[
+                      BoxShadow(
+                        color: Color(0x33000000),
+                        blurRadius: 14,
+                        offset: Offset(0, 6),
+                      ),
+                    ],
                   ),
-                  child: GridView.builder(
-                    physics: const NeverScrollableScrollPhysics(),
-                    padding: EdgeInsets.zero,
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 8,
-                    ),
-                    itemCount: 64,
-                    itemBuilder: (context, cell) {
-                      final int index = flipped ? 63 - cell : cell;
-                      final int row = index ~/ 8;
-                      final int col = index % 8;
-                      final bool isLight = (row + col).isEven;
-                      final bool isSelected = selectedSquare == index;
-                      final bool isTarget = legalTargets.contains(index);
-                      final bool isLastMove =
-                          lastMoveFrom == index || lastMoveTo == index;
-
-                      Color squareColor = isLight ? lightSq : darkSq;
-                      if (isLastMove) {
-                        squareColor = Color.alphaBlend(
-                          AppColors.boardLastMove,
-                          squareColor,
-                        );
-                      }
-                      if (hintSquares.contains(index)) {
-                        squareColor = Color.alphaBlend(
-                          AppColors.emerald.withValues(alpha: 0.45),
-                          squareColor,
-                        );
-                      }
-                      if (isSelected) {
-                        squareColor = Color.alphaBlend(
-                          AppColors.boardHighlight,
-                          squareColor,
-                        );
-                      }
-                      if (checkSquare == index) {
-                        squareColor = Color.alphaBlend(
-                          const Color(0xB3E53935),
-                          squareColor,
-                        );
-                      }
-
-                      final BoardPiece? piece =
-                          index < board.length ? board[index] : null;
-
-                      return GestureDetector(
-                        onTap: onSquareTap == null ? null : () => onSquareTap!(index),
-                        child: Container(
-                          color: squareColor,
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              if (piece != null)
-                                Padding(
-                                  padding: const EdgeInsets.all(4.5),
-                                  child: CustomPaint(
-                                    size: const Size.square(double.infinity),
-                                    painter: _Board2DPiecePainter(
-                                      type: piece.type,
-                                      side: piece.side,
-                                    ),
-                                  ),
-                                ),
-                              if (isTarget)
-                                Container(
-                                  width: piece == null ? 10 : 30,
-                                  height: piece == null ? 10 : 30,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: piece == null
-                                        ? AppColors.emerald.withValues(alpha: 0.75)
-                                        : Colors.transparent,
-                                    border: piece != null
-                                        ? Border.all(
-                                            color: AppColors.emerald,
-                                            width: 2.5,
-                                          )
-                                        : null,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
+                  child: LayoutBuilder(
+                    builder: (context, constraints) =>
+                        _buildBoard(constraints.maxWidth),
                   ),
                 ),
               ),
             ),
           ],
         ),
-        if (showCoordinates)
-          Padding(
-            padding: const EdgeInsets.only(left: 16, top: 4),
-            child: Row(
-              children: files
-                  .map(
-                    (f) => Expanded(
-                      child: Center(
-                        child: Text(
-                          f,
-                          style: AppTypography.body(
-                            size: 9,
-                            weight: 600,
-                            color: p.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ),
+        if (widget.showCoordinates)
+          fileRow(const EdgeInsets.only(left: 16, top: 4)),
       ],
     );
   }
+
+  Widget _buildBoard(double size) {
+    final double cell = size / 8;
+    final bool interactive = widget.onSquareTap != null;
+    final Set<int> hidden = <int>{
+      if (_anim.isAnimating) ..._slides.map((s) => s.to),
+      if (_dragFrom != null && _dragPos != null) _dragFrom!,
+    };
+
+    final List<Widget> layers = <Widget>[
+      RepaintBoundary(
+        child: CustomPaint(
+          size: Size.square(size),
+          painter: _BoardSurfacePainter(theme: widget.boardTheme),
+        ),
+      ),
+      RepaintBoundary(
+        child: CustomPaint(
+          size: Size.square(size),
+          painter: _BoardMarksPainter(
+            flipped: widget.flipped,
+            selected: widget.selectedSquare,
+            lastFrom: widget.lastMoveFrom,
+            lastTo: widget.lastMoveTo,
+            hints: widget.hintSquares,
+          ),
+        ),
+      ),
+      if (widget.checkSquare != null)
+        Positioned.fromRect(
+          rect: _origin(widget.checkSquare!, cell) & Size.square(cell),
+          child: IgnorePointer(
+            child: TweenAnimationBuilder<double>(
+              key: ValueKey<int>(widget.checkSquare!),
+              tween: Tween<double>(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 420),
+              curve: Curves.easeOutBack,
+              builder: (context, t, _) => DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    colors: [
+                      const Color(0xFFE53935).withValues(alpha: 0.95),
+                      const Color(0xFFE53935).withValues(alpha: 0.55 * t),
+                      const Color(0x00E53935),
+                    ],
+                    stops: [0, 0.55 * t.clamp(0.2, 1.0), 1],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      for (int sq = 0; sq < 64; sq++)
+        if (_at(widget.board, sq) != null && !hidden.contains(sq))
+          Positioned.fromRect(
+            key: ValueKey<String>('piece-$sq'),
+            rect: _origin(sq, cell) & Size.square(cell),
+            child: AnimatedScale(
+              scale: widget.selectedSquare == sq ? 1.1 : 1,
+              duration: const Duration(milliseconds: 140),
+              curve: Curves.easeOut,
+              child: _PieceView(piece: widget.board[sq]!),
+            ),
+          ),
+      for (final int sq in widget.legalTargets)
+        Positioned.fromRect(
+          key: ValueKey<String>('target-$sq-${widget.selectedSquare}'),
+          rect: _origin(sq, cell) & Size.square(cell),
+          child: IgnorePointer(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 160),
+              curve: Curves.easeOutBack,
+              builder: (context, t, child) =>
+                  Transform.scale(scale: t, child: child),
+              child: Center(
+                child: _at(widget.board, sq) == null
+                    ? Container(
+                        width: cell * 0.28,
+                        height: cell * 0.28,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: AppColors.emerald.withValues(alpha: 0.75),
+                        ),
+                      )
+                    : Container(
+                        width: cell * 0.9,
+                        height: cell * 0.9,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AppColors.emerald,
+                            width: 2.5,
+                          ),
+                        ),
+                      ),
+              ),
+            ),
+          ),
+        ),
+      if (_anim.isAnimating)
+        AnimatedBuilder(
+          animation: _anim,
+          builder: (context, _) {
+            final double t = Curves.easeOutCubic.transform(_anim.value);
+            return Stack(
+              children: [
+                for (final (BoardPiece piece, int sq) in _fading)
+                  Positioned.fromRect(
+                    rect: _origin(sq, cell) & Size.square(cell),
+                    child: Opacity(
+                      opacity: (1 - t).clamp(0.0, 1.0),
+                      child: Transform.scale(
+                        scale: 1 - 0.35 * t,
+                        child: _PieceView(piece: piece),
+                      ),
+                    ),
+                  ),
+                for (final _Slide s in _slides)
+                  Positioned.fromRect(
+                    rect:
+                        Offset.lerp(
+                          _origin(s.from, cell),
+                          _origin(s.to, cell),
+                          t,
+                        )! &
+                        Size.square(cell),
+                    child: _PieceView(piece: s.piece),
+                  ),
+              ],
+            );
+          },
+        ),
+      if (_dragFrom != null &&
+          _dragPos != null &&
+          _at(widget.board, _dragFrom!) != null)
+        Positioned.fromRect(
+          rect: Rect.fromCenter(
+            center: _dragPos!,
+            width: cell * 1.3,
+            height: cell * 1.3,
+          ),
+          child: IgnorePointer(
+            child: _PieceView(piece: widget.board[_dragFrom!]!),
+          ),
+        ),
+    ];
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapUp: interactive
+          ? (d) {
+              final int? sq = _squareAt(d.localPosition, size);
+              if (sq != null) _tap(sq);
+            }
+          : null,
+      onPanStart: interactive && widget.enableDrag
+          ? (d) {
+              final int? sq = _squareAt(d.localPosition, size);
+              if (sq == null || _at(widget.board, sq) == null) return;
+              if (widget.selectedSquare != sq) _tap(sq);
+              setState(() {
+                _dragFrom = sq;
+                _dragPos = d.localPosition;
+              });
+            }
+          : null,
+      onPanUpdate: interactive && widget.enableDrag
+          ? (d) {
+              if (_dragFrom == null) return;
+              setState(() => _dragPos = d.localPosition);
+            }
+          : null,
+      onPanEnd: interactive && widget.enableDrag
+          ? (d) {
+              final int? from = _dragFrom;
+              final Offset? pos = _dragPos;
+              setState(() {
+                _dragFrom = null;
+                _dragPos = null;
+              });
+              if (from == null || pos == null) return;
+              final int? to = _squareAt(pos, size);
+              if (to == null || to == from) return;
+              // The parent selects on drag start; only drop onto a square it
+              // offered, so a drag never acts on an unselected piece.
+              if (widget.selectedSquare != from) return;
+              _dropped = widget.legalTargets.contains(to);
+              _tap(to);
+            }
+          : null,
+      onPanCancel: () => setState(() {
+        _dragFrom = null;
+        _dragPos = null;
+      }),
+      child: SizedBox.square(
+        dimension: size,
+        child: Stack(clipBehavior: Clip.none, children: layers),
+      ),
+    );
+  }
+}
+
+class _PieceView extends StatelessWidget {
+  const _PieceView({required this.piece});
+  final BoardPiece piece;
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: Padding(
+        padding: const EdgeInsets.all(2.5),
+        child: CustomPaint(
+          size: Size.infinite,
+          painter: _Board2DPiecePainter(type: piece.type, side: piece.side),
+        ),
+      ),
+    );
+  }
+}
+
+/// Static wooden or polished surface of the board. It never changes during a
+/// game, so it sits in its own layer and is painted once.
+class _BoardSurfacePainter extends CustomPainter {
+  _BoardSurfacePainter({required this.theme});
+
+  final BoardThemeType theme;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double cell = size.width / 8;
+    final (Color light, Color dark) = theme.colors;
+    final Paint paint = Paint();
+    final bool wood = theme == BoardThemeType.wood;
+    for (int i = 0; i < 64; i++) {
+      final int row = i ~/ 8;
+      final int col = i % 8;
+      final bool isLight = (row + col).isEven;
+      final Rect r = Rect.fromLTWH(
+        col * cell,
+        row * cell,
+        cell + 0.5,
+        cell + 0.5,
+      );
+      final Color base = isLight ? light : dark;
+      // Each square catches the light a little differently, like real inlay.
+      paint.shader = ui.Gradient.linear(
+        r.topLeft,
+        r.bottomRight,
+        <Color>[
+          Color.lerp(base, Colors.white, isLight ? 0.10 : 0.07)!,
+          base,
+          Color.lerp(base, Colors.black, isLight ? 0.06 : 0.10)!,
+        ],
+        const <double>[0, 0.55, 1],
+      );
+      canvas.drawRect(r, paint);
+      if (wood) _grain(canvas, r, isLight, i);
+    }
+    paint.shader = null;
+
+    // Soft vignette and a sheen so the board reads as a lit physical object.
+    final Rect all = Offset.zero & size;
+    canvas.drawRect(
+      all,
+      Paint()
+        ..shader = ui.Gradient.radial(
+          all.center,
+          size.width * 0.75,
+          <Color>[const Color(0x00000000), const Color(0x26000000)],
+          const <double>[0.55, 1],
+        ),
+    );
+    canvas.drawRect(
+      all,
+      Paint()
+        ..shader = ui.Gradient.linear(all.topLeft, all.center, <Color>[
+          const Color(0x1AFFFFFF),
+          const Color(0x00FFFFFF),
+        ]),
+    );
+  }
+
+  void _grain(Canvas canvas, Rect r, bool light, int seed) {
+    final math.Random rng = math.Random(seed * 7919 + 13);
+    final Paint line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    // Light squares run their grain across, dark ones down, as in a real board.
+    final bool across = light;
+    final int count = 7 + rng.nextInt(4);
+    canvas.save();
+    canvas.clipRect(r);
+    for (int k = 0; k < count; k++) {
+      final double offset = rng.nextDouble();
+      final double wave = (rng.nextDouble() - 0.5) * r.shortestSide * 0.12;
+      final double alpha = 0.05 + rng.nextDouble() * 0.09;
+      line
+        ..strokeWidth = 0.6 + rng.nextDouble() * 1.1
+        ..color = (light ? const Color(0xFF8B5A2B) : const Color(0xFF4A2A12))
+            .withValues(alpha: alpha);
+      final Path p = Path();
+      if (across) {
+        final double y = r.top + offset * r.height;
+        p.moveTo(r.left - 2, y);
+        p.cubicTo(
+          r.left + r.width * 0.33,
+          y + wave,
+          r.left + r.width * 0.66,
+          y - wave,
+          r.right + 2,
+          y + wave * 0.5,
+        );
+      } else {
+        final double x = r.left + offset * r.width;
+        p.moveTo(x, r.top - 2);
+        p.cubicTo(
+          x + wave,
+          r.top + r.height * 0.33,
+          x - wave,
+          r.top + r.height * 0.66,
+          x + wave * 0.5,
+          r.bottom + 2,
+        );
+      }
+      canvas.drawPath(p, line);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _BoardSurfacePainter old) => old.theme != theme;
+}
+
+/// Move, selection and hint marks drawn over the board surface.
+class _BoardMarksPainter extends CustomPainter {
+  _BoardMarksPainter({
+    required this.flipped,
+    required this.selected,
+    required this.lastFrom,
+    required this.lastTo,
+    required this.hints,
+  });
+
+  final bool flipped;
+  final int? selected;
+  final int? lastFrom;
+  final int? lastTo;
+  final Set<int> hints;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double cell = size.width / 8;
+    final Paint paint = Paint();
+    void mark(int sq, Color color) {
+      final int cellIndex = flipped ? 63 - sq : sq;
+      paint.color = color;
+      canvas.drawRect(
+        Rect.fromLTWH(
+          (cellIndex % 8) * cell,
+          (cellIndex ~/ 8) * cell,
+          cell + 0.5,
+          cell + 0.5,
+        ),
+        paint,
+      );
+    }
+
+    if (lastFrom != null) mark(lastFrom!, const Color(0x55E8C547));
+    if (lastTo != null) mark(lastTo!, const Color(0x70E8C547));
+    for (final int sq in hints) {
+      mark(sq, AppColors.emerald.withValues(alpha: 0.45));
+    }
+    if (selected != null) mark(selected!, const Color(0x6622C55E));
+  }
+
+  @override
+  bool shouldRepaint(covariant _BoardMarksPainter old) =>
+      old.flipped != flipped ||
+      old.selected != selected ||
+      old.lastFrom != lastFrom ||
+      old.lastTo != lastTo ||
+      !setEquals(old.hints, hints);
 }
 
 /// Compact 8x8 thumbnail chessboard used on Dashboard, Academy, Puzzles, and Settings.
@@ -730,193 +1142,406 @@ class MiniChessBoard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final (Color lightSq, Color darkSq) = boardTheme.colors;
-    final List<BoardPiece?> preview = showPieces
-        ? defaultStartingBoard()
-        : List<BoardPiece?>.filled(64, null);
-
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
         border: Border.all(color: p.strongBorder, width: 1),
       ),
-      child: GridView.builder(
-        physics: const NeverScrollableScrollPhysics(),
-        padding: EdgeInsets.zero,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 8,
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: _MiniBoardPainter(theme: boardTheme, showPieces: showPieces),
         ),
-        itemCount: 64,
-        itemBuilder: (context, index) {
-          final int r = index ~/ 8;
-          final int c = index % 8;
-          final bool isLight = (r + c).isEven;
-          final BoardPiece? piece = preview[index];
-          return Container(
-            color: isLight ? lightSq : darkSq,
-            child: piece == null
-                ? null
-                : Padding(
-                    padding: const EdgeInsets.all(1),
-                    child: CustomPaint(
-                      painter: _Board2DPiecePainter(
-                        type: piece.type,
-                        side: piece.side,
-                      ),
-                    ),
-                  ),
-          );
-        },
       ),
     );
   }
 }
 
-/// Crisp vector Staunton 2D piece painter for 8x8 chessboards.
+class _MiniBoardPainter extends CustomPainter {
+  _MiniBoardPainter({required this.theme, required this.showPieces});
+
+  final BoardThemeType theme;
+  final bool showPieces;
+
+  static final List<BoardPiece?> _start = defaultStartingBoard();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double cell = size.width / 8;
+    final (Color light, Color dark) = theme.colors;
+    final Paint paint = Paint();
+    for (int i = 0; i < 64; i++) {
+      final int r = i ~/ 8;
+      final int c = i % 8;
+      paint.color = (r + c).isEven ? light : dark;
+      final Rect sq = Rect.fromLTWH(c * cell, r * cell, cell + 0.4, cell + 0.4);
+      canvas.drawRect(sq, paint);
+      final BoardPiece? piece = showPieces ? _start[i] : null;
+      if (piece != null) {
+        canvas.save();
+        canvas.translate(sq.left, sq.top);
+        ChessPieceArt.paint(
+          canvas,
+          Size.square(cell),
+          piece.type,
+          piece.side,
+          shadow: false,
+        );
+        canvas.restore();
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _MiniBoardPainter old) =>
+      old.theme != theme || old.showPieces != showPieces;
+}
+
+/// Shaded Staunton piece for 8x8 chessboards.
 class _Board2DPiecePainter extends CustomPainter {
   const _Board2DPiecePainter({required this.type, required this.side});
   final ChessPieceType type;
   final PieceSide side;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final Rect bounds = Offset.zero & size;
-    final Path path = _buildSilhouette(type, bounds);
-
-    final bool isWhite = side == PieceSide.white;
-    final Paint fill = Paint()
-      ..color = isWhite ? Colors.white : const Color(0xFF151515)
-      ..style = PaintingStyle.fill;
-    final Paint stroke = Paint()
-      ..color = isWhite ? const Color(0xFF111111) : Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = isWhite ? 1.3 : 1.05
-      ..strokeJoin = StrokeJoin.round;
-
-    canvas.drawPath(path, fill);
-    canvas.drawPath(path, stroke);
-  }
+  void paint(Canvas canvas, Size size) =>
+      ChessPieceArt.paint(canvas, size, type, side);
 
   @override
   bool shouldRepaint(covariant _Board2DPiecePainter oldDelegate) =>
       oldDelegate.type != type || oldDelegate.side != side;
 }
 
-/// Builds clean geometric Staunton silhouettes normalized within [r].
-Path _buildSilhouette(ChessPieceType type, Rect r) {
-  final double l = r.left;
-  final double t = r.top;
-  final double w = r.width;
-  final double h = r.height;
-  final Path path = Path();
+/// Realistic, lit Staunton pieces drawn from vector paths.
+///
+/// Each piece is recorded once into a [ui.Picture] in a 100 x 100 space and
+/// replayed at any size, so drawing a full board costs 32 picture draws.
+class ChessPieceArt {
+  ChessPieceArt._();
 
+  static final Map<int, ui.Picture> _cache = <int, ui.Picture>{};
+
+  static void paint(
+    Canvas canvas,
+    Size size,
+    ChessPieceType type,
+    PieceSide side, {
+    bool shadow = true,
+  }) {
+    final double s = math.min(size.width, size.height) / 100;
+    if (s <= 0) return;
+    final int key = (type.index * 2 + side.index) * 2 + (shadow ? 1 : 0);
+    final ui.Picture picture = _cache.putIfAbsent(
+      key,
+      () => _record(type, side, shadow),
+    );
+    canvas.save();
+    canvas.translate((size.width - 100 * s) / 2, (size.height - 100 * s) / 2);
+    canvas.scale(s);
+    canvas.drawPicture(picture);
+    canvas.restore();
+  }
+
+  static ui.Picture _record(ChessPieceType type, PieceSide side, bool shadow) {
+    final ui.PictureRecorder recorder = ui.PictureRecorder();
+    final Canvas canvas = Canvas(recorder);
+    _draw(canvas, type, side, shadow);
+    return recorder.endRecording();
+  }
+
+  static void _draw(
+    Canvas canvas,
+    ChessPieceType type,
+    PieceSide side,
+    bool shadow,
+  ) {
+    final bool white = side == PieceSide.white;
+    final Path body = _stauntonPath(type);
+
+    if (shadow) {
+      canvas.drawOval(
+        const Rect.fromLTWH(14, 86, 72, 11),
+        Paint()
+          ..color = const Color(0x55000000)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+      );
+    }
+
+    // Body: warm ivory or ebony, lit from the upper left.
+    canvas.drawPath(
+      body,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          const Offset(22, 8),
+          const Offset(78, 96),
+          white
+              ? const <Color>[
+                  Color(0xFFFFFEFA),
+                  Color(0xFFF2E8D6),
+                  Color(0xFFD2C1A2),
+                ]
+              : const <Color>[
+                  Color(0xFF5E5852),
+                  Color(0xFF2B2724),
+                  Color(0xFF0C0B0A),
+                ],
+          const <double>[0, 0.5, 1],
+        ),
+    );
+
+    // Turned-wood roundness: bright rim on the left, shade on the right.
+    canvas.save();
+    canvas.clipPath(body);
+    canvas.drawRect(
+      const Rect.fromLTWH(0, 0, 100, 100),
+      Paint()
+        ..shader = ui.Gradient.linear(
+          const Offset(15, 0),
+          const Offset(85, 0),
+          <Color>[
+            Colors.white.withValues(alpha: white ? 0.0 : 0.0),
+            Colors.white.withValues(alpha: white ? 0.55 : 0.30),
+            Colors.white.withValues(alpha: 0.0),
+            Colors.black.withValues(alpha: 0.0),
+            Colors.black.withValues(alpha: white ? 0.22 : 0.35),
+          ],
+          const <double>[0, 0.24, 0.48, 0.66, 1],
+        ),
+    );
+    // Gloss highlight near the top of the piece.
+    canvas.drawOval(
+      const Rect.fromLTWH(30, 8, 18, 40),
+      Paint()
+        ..color = Colors.white.withValues(alpha: white ? 0.35 : 0.18)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+    );
+    canvas.restore();
+
+    // Carved details: bands, collars, eyes.
+    final Paint detail = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round
+      ..color = white
+          ? const Color(0xFF3A2C1E).withValues(alpha: 0.55)
+          : Colors.white.withValues(alpha: 0.30);
+    _details(canvas, type, detail, white);
+
+    // Outline. Dark pieces get a faint light halo so they stay readable on
+    // dark squares.
+    if (!white) {
+      canvas.drawPath(
+        body,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4.2
+          ..strokeJoin = StrokeJoin.round
+          ..color = const Color(0x99C9C2B8),
+      );
+    }
+    canvas.drawPath(
+      body,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2
+        ..strokeJoin = StrokeJoin.round
+        ..color = white ? const Color(0xFF2A1F15) : const Color(0xFF000000),
+    );
+  }
+
+  static void _details(Canvas c, ChessPieceType type, Paint d, bool white) {
+    // Base bands shared by every piece.
+    c.drawLine(const Offset(26, 75), const Offset(74, 75), d);
+    c.drawLine(const Offset(19, 82), const Offset(81, 82), d);
+    switch (type) {
+      case ChessPieceType.pawn:
+        c.drawLine(const Offset(36, 44), const Offset(64, 44), d);
+      case ChessPieceType.rook:
+        c.drawLine(const Offset(29, 30), const Offset(71, 30), d);
+        c.drawLine(const Offset(34, 36), const Offset(66, 36), d);
+      case ChessPieceType.bishop:
+        c.drawLine(const Offset(37, 51), const Offset(63, 51), d);
+        // The mitre's slit.
+        c.drawLine(
+          const Offset(57, 25),
+          const Offset(49, 37),
+          Paint()
+            ..strokeWidth = 2.6
+            ..strokeCap = StrokeCap.round
+            ..color = white ? const Color(0xFF2A1F15) : const Color(0xFFBDB6AC),
+        );
+      case ChessPieceType.queen:
+        c.drawLine(const Offset(31, 57), const Offset(69, 57), d);
+      case ChessPieceType.king:
+        c.drawLine(const Offset(33, 52), const Offset(67, 52), d);
+      case ChessPieceType.knight:
+        // Mane and eye.
+        final Path mane = Path()
+          ..moveTo(56, 18)
+          ..cubicTo(66, 26, 70, 44, 67, 70);
+        c.drawPath(mane, d);
+        c.drawOval(
+          const Rect.fromLTWH(36, 26, 6, 4.5),
+          Paint()
+            ..color = white ? const Color(0xFF2A1F15) : const Color(0xFFD8D1C6),
+        );
+        c.drawCircle(
+          const Offset(21, 48),
+          1.6,
+          Paint()
+            ..color = white ? const Color(0xFF2A1F15) : const Color(0xFFD8D1C6),
+        );
+    }
+  }
+}
+
+final Map<ChessPieceType, Path> _stauntonCache = <ChessPieceType, Path>{};
+
+/// Outline of a Staunton piece in a 100 x 100 box (pieces stand on y = 93).
+Path _stauntonPath(ChessPieceType type) =>
+    _stauntonCache.putIfAbsent(type, () => _buildStaunton(type));
+
+Path _buildStaunton(ChessPieceType type) {
+  // Each part is its own path and they are merged with a union, so the
+  // winding direction of overlapping parts can never punch holes.
+  Path oval(Rect r) => Path()..addOval(r);
+  Path circle(Offset c, double radius) =>
+      oval(Rect.fromCircle(center: c, radius: radius));
+  Path rrect(double l, double t, double r, double b, double radius) =>
+      Path()..addRRect(RRect.fromLTRBR(l, t, r, b, Radius.circular(radius)));
+  Path poly(void Function(Path) draw) {
+    final Path p = Path();
+    draw(p);
+    return p..close();
+  }
+
+  // A flared stem from a collar down to the base band.
+  Path stem(double top, double topHalf) => poly(
+    (p) => p
+      ..moveTo(50 - topHalf, top)
+      ..cubicTo(50 - topHalf - 1, top + 10, 36, 69, 28, 75)
+      ..lineTo(72, 75)
+      ..cubicTo(64, 69, 50 + topHalf + 1, top + 10, 50 + topHalf, top),
+  );
+
+  final List<Path> parts = <Path>[
+    rrect(25, 73, 75, 82, 3),
+    rrect(17, 80, 83, 93, 4),
+  ];
   switch (type) {
     case ChessPieceType.pawn:
-      path.addOval(
-        Rect.fromCircle(
-          center: Offset(l + w * 0.5, t + h * 0.25),
-          radius: w * 0.19,
-        ),
-      );
-      path.moveTo(l + w * 0.34, t + h * 0.43);
-      path.lineTo(l + w * 0.66, t + h * 0.43);
-      path.lineTo(l + w * 0.60, t + h * 0.52);
-      path.lineTo(l + w * 0.72, t + h * 0.80);
-      path.lineTo(l + w * 0.28, t + h * 0.80);
-      path.lineTo(l + w * 0.40, t + h * 0.52);
-      path.close();
-      path.addRect(Rect.fromLTWH(l + w * 0.18, t + h * 0.80, w * 0.64, h * 0.12));
-
+      parts.addAll(<Path>[
+        circle(const Offset(50, 27), 13),
+        oval(const Rect.fromLTWH(34, 39, 32, 8)),
+        stem(45, 9),
+      ]);
     case ChessPieceType.rook:
-      path.moveTo(l + w * 0.20, t + h * 0.16);
-      path.lineTo(l + w * 0.33, t + h * 0.16);
-      path.lineTo(l + w * 0.33, t + h * 0.26);
-      path.lineTo(l + w * 0.43, t + h * 0.26);
-      path.lineTo(l + w * 0.43, t + h * 0.16);
-      path.lineTo(l + w * 0.57, t + h * 0.16);
-      path.lineTo(l + w * 0.57, t + h * 0.26);
-      path.lineTo(l + w * 0.67, t + h * 0.26);
-      path.lineTo(l + w * 0.67, t + h * 0.16);
-      path.lineTo(l + w * 0.80, t + h * 0.16);
-      path.lineTo(l + w * 0.80, t + h * 0.34);
-      path.lineTo(l + w * 0.68, t + h * 0.42);
-      path.lineTo(l + w * 0.72, t + h * 0.80);
-      path.lineTo(l + w * 0.28, t + h * 0.80);
-      path.lineTo(l + w * 0.32, t + h * 0.42);
-      path.lineTo(l + w * 0.20, t + h * 0.34);
-      path.close();
-      path.addRect(Rect.fromLTWH(l + w * 0.16, t + h * 0.80, w * 0.68, h * 0.13));
-
-    case ChessPieceType.knight:
-      path.moveTo(l + w * 0.26, t + h * 0.80);
-      path.lineTo(l + w * 0.34, t + h * 0.56);
-      path.lineTo(l + w * 0.20, t + h * 0.46);
-      path.lineTo(l + w * 0.16, t + h * 0.36);
-      path.lineTo(l + w * 0.36, t + h * 0.20);
-      path.lineTo(l + w * 0.42, t + h * 0.10);
-      path.lineTo(l + w * 0.52, t + h * 0.18);
-      path.quadraticBezierTo(
-        l + w * 0.84,
-        t + h * 0.28,
-        l + w * 0.76,
-        t + h * 0.80,
-      );
-      path.close();
-      path.addRect(Rect.fromLTWH(l + w * 0.16, t + h * 0.80, w * 0.68, h * 0.13));
-
-    case ChessPieceType.bishop:
-      path.addOval(
-        Rect.fromCircle(
-          center: Offset(l + w * 0.5, t + h * 0.13),
-          radius: w * 0.08,
+      parts.add(
+        poly(
+          (p) => p
+            ..moveTo(27, 13)
+            ..lineTo(37, 13)
+            ..lineTo(37, 20)
+            ..lineTo(45, 20)
+            ..lineTo(45, 13)
+            ..lineTo(55, 13)
+            ..lineTo(55, 20)
+            ..lineTo(63, 20)
+            ..lineTo(63, 13)
+            ..lineTo(73, 13)
+            ..lineTo(73, 30)
+            ..lineTo(66, 36)
+            ..cubicTo(65, 52, 66, 64, 71, 75)
+            ..lineTo(29, 75)
+            ..cubicTo(34, 64, 35, 52, 34, 36)
+            ..lineTo(27, 30),
         ),
       );
-      path.moveTo(l + w * 0.50, t + h * 0.20);
-      path.quadraticBezierTo(
-        l + w * 0.74,
-        t + h * 0.38,
-        l + w * 0.64,
-        t + h * 0.55,
+    case ChessPieceType.knight:
+      parts.add(
+        poly(
+          (p) => p
+            ..moveTo(29, 75)
+            ..cubicTo(29, 66, 35, 59, 42, 53)
+            ..lineTo(35, 55)
+            ..cubicTo(29, 58, 22, 59, 18, 56)
+            ..cubicTo(13, 53, 13, 46, 17, 42)
+            ..cubicTo(24, 32, 34, 22, 45, 16)
+            ..lineTo(49, 5)
+            ..lineTo(56, 15)
+            ..cubicTo(73, 22, 81, 44, 74, 75),
+        ),
       );
-      path.lineTo(l + w * 0.72, t + h * 0.80);
-      path.lineTo(l + w * 0.28, t + h * 0.80);
-      path.lineTo(l + w * 0.36, t + h * 0.55);
-      path.quadraticBezierTo(
-        l + w * 0.26,
-        t + h * 0.38,
-        l + w * 0.50,
-        t + h * 0.20,
-      );
-      path.close();
-      path.addRect(Rect.fromLTWH(l + w * 0.16, t + h * 0.80, w * 0.68, h * 0.13));
-
+    case ChessPieceType.bishop:
+      parts.addAll(<Path>[
+        circle(const Offset(50, 11), 5.5),
+        poly(
+          (p) => p
+            ..moveTo(50, 16)
+            ..cubicTo(65, 25, 69, 38, 61, 49)
+            ..lineTo(39, 49)
+            ..cubicTo(31, 38, 35, 25, 50, 16),
+        ),
+        oval(const Rect.fromLTWH(35, 46, 30, 8)),
+        stem(52, 8),
+      ]);
     case ChessPieceType.queen:
-      path.moveTo(l + w * 0.24, t + h * 0.78);
-      path.lineTo(l + w * 0.14, t + h * 0.28);
-      path.lineTo(l + w * 0.34, t + h * 0.48);
-      path.lineTo(l + w * 0.50, t + h * 0.16);
-      path.lineTo(l + w * 0.66, t + h * 0.48);
-      path.lineTo(l + w * 0.86, t + h * 0.28);
-      path.lineTo(l + w * 0.76, t + h * 0.78);
-      path.close();
-      path.addRect(Rect.fromLTWH(l + w * 0.16, t + h * 0.80, w * 0.68, h * 0.13));
-
+      for (final Offset ball in const <Offset>[
+        Offset(19, 26),
+        Offset(33.5, 17),
+        Offset(50, 12),
+        Offset(66.5, 17),
+        Offset(81, 26),
+      ]) {
+        parts.add(circle(ball, 4.6));
+      }
+      parts.addAll(<Path>[
+        poly(
+          (p) => p
+            ..moveTo(20, 29)
+            ..lineTo(33, 47)
+            ..lineTo(34.5, 20)
+            ..lineTo(44, 44)
+            ..lineTo(50, 15)
+            ..lineTo(56, 44)
+            ..lineTo(65.5, 20)
+            ..lineTo(67, 47)
+            ..lineTo(80, 29)
+            ..lineTo(70, 58)
+            ..lineTo(30, 58),
+        ),
+        oval(const Rect.fromLTWH(29, 54, 42, 8)),
+        stem(60, 12),
+      ]);
     case ChessPieceType.king:
-      // Cross crown
-      path.addRect(Rect.fromLTWH(l + w * 0.46, t + h * 0.05, w * 0.08, h * 0.18));
-      path.addRect(Rect.fromLTWH(l + w * 0.38, t + h * 0.10, w * 0.24, h * 0.06));
-      // Crown collar + flared body
-      path.moveTo(l + w * 0.24, t + h * 0.30);
-      path.lineTo(l + w * 0.76, t + h * 0.30);
-      path.lineTo(l + w * 0.64, t + h * 0.50);
-      path.lineTo(l + w * 0.72, t + h * 0.80);
-      path.lineTo(l + w * 0.28, t + h * 0.80);
-      path.lineTo(l + w * 0.36, t + h * 0.50);
-      path.close();
-      path.addRect(Rect.fromLTWH(l + w * 0.16, t + h * 0.80, w * 0.68, h * 0.13));
+      parts.addAll(<Path>[
+        rrect(46.5, 3, 53.5, 24, 1),
+        rrect(40, 8, 60, 14.5, 1),
+        poly(
+          (p) => p
+            ..moveTo(29, 36)
+            ..cubicTo(22, 25, 38, 19, 50, 27)
+            ..cubicTo(62, 19, 78, 25, 71, 36)
+            ..lineTo(65, 51)
+            ..lineTo(35, 51),
+        ),
+        oval(const Rect.fromLTWH(31, 48, 38, 8)),
+        stem(55, 12),
+      ]);
   }
-  return path;
+  return parts.reduce((a, b) => Path.combine(PathOperation.union, a, b));
+}
+
+/// Staunton silhouette scaled into [r] (used by the larger hero artwork).
+Path _buildSilhouette(ChessPieceType type, Rect r) {
+  final Float64List m = Float64List(16)
+    ..[0] = r.width / 100
+    ..[5] = r.height / 100
+    ..[10] = 1
+    ..[12] = r.left
+    ..[13] = r.top
+    ..[15] = 1;
+  return _stauntonPath(type).transform(m);
 }
 
 /// Returns a standard initial or midgame 64-square board layout.

@@ -20,17 +20,30 @@ class AiStrength {
   final int noiseCp;
   final double randomMoveChance;
 
-  static const AiStrength beginner =
-      AiStrength(depth: 1, timeLimitMs: 300, noiseCp: 250, randomMoveChance: 0.25);
-  static const AiStrength easy =
-      AiStrength(depth: 2, timeLimitMs: 500, noiseCp: 120, randomMoveChance: 0.08);
-  static const AiStrength medium =
-      AiStrength(depth: 3, timeLimitMs: 900, noiseCp: 40);
-  static const AiStrength hard =
-      AiStrength(depth: 4, timeLimitMs: 1500, noiseCp: 12);
+  static const AiStrength beginner = AiStrength(
+    depth: 1,
+    timeLimitMs: 300,
+    noiseCp: 250,
+    randomMoveChance: 0.25,
+  );
+  static const AiStrength easy = AiStrength(
+    depth: 2,
+    timeLimitMs: 500,
+    noiseCp: 120,
+    randomMoveChance: 0.08,
+  );
+  static const AiStrength medium = AiStrength(
+    depth: 3,
+    timeLimitMs: 900,
+    noiseCp: 40,
+  );
+  static const AiStrength hard = AiStrength(
+    depth: 4,
+    timeLimitMs: 1500,
+    noiseCp: 12,
+  );
   static const AiStrength expert = AiStrength(depth: 5, timeLimitMs: 2500);
-  static const AiStrength grandmaster =
-      AiStrength(depth: 7, timeLimitMs: 4000);
+  static const AiStrength grandmaster = AiStrength(depth: 7, timeLimitMs: 4000);
 
   /// Used for hints and analysis.
   static const AiStrength analysis = AiStrength(depth: 4, timeLimitMs: 1500);
@@ -65,77 +78,127 @@ class ChessAi {
     AiStrength strength, {
     math.Random? random,
   }) {
+    final _SearchState state = _SearchState();
+    for (final _ in _searchSteps(position, strength, random, state)) {}
+    return state.best!;
+  }
+
+  /// Same as [search], but returns to the event loop between root moves so a
+  /// single-threaded platform (the web) keeps animating while the AI thinks.
+  static Future<SearchResult> searchAsync(
+    ChessPosition position,
+    AiStrength strength, {
+    math.Random? random,
+  }) async {
+    final _SearchState state = _SearchState();
+    final Stopwatch sinceYield = Stopwatch()..start();
+    for (final _ in _searchSteps(position, strength, random, state)) {
+      if (sinceYield.elapsedMilliseconds >= 12) {
+        await Future<void>.delayed(Duration.zero);
+        sinceYield.reset();
+      }
+    }
+    return state.best!;
+  }
+
+  static Iterable<void> _searchSteps(
+    ChessPosition position,
+    AiStrength strength,
+    math.Random? random,
+    _SearchState state,
+  ) sync* {
     final List<ChessMove> legal = position.legalMoves;
     if (legal.isEmpty) {
-      return SearchResult(null, position.isInCheck() ? -mateScore : 0, 0);
+      state.best = SearchResult(null, position.isInCheck() ? -mateScore : 0, 0);
+      return;
     }
     final math.Random rng = random ?? math.Random();
     if (legal.length == 1) {
-      return SearchResult(legal.first, evaluate(position), 0);
+      state.best = SearchResult(legal.first, evaluate(position), 0);
+      return;
     }
     if (strength.randomMoveChance > 0 &&
         rng.nextDouble() < strength.randomMoveChance) {
-      return SearchResult(legal[rng.nextInt(legal.length)], 0, 0);
+      state.best = SearchResult(legal[rng.nextInt(legal.length)], 0, 0);
+      return;
     }
 
     final ChessAi ai = ChessAi._(
       DateTime.now().add(Duration(milliseconds: strength.timeLimitMs)),
     );
     List<ChessMove> order = ai._ordered(position, legal, null);
-    SearchResult best = SearchResult(order.first, 0, 0);
+    state.best = SearchResult(order.first, 0, 0);
 
     for (int depth = 1; depth <= strength.depth; depth++) {
-      try {
-        final List<(ChessMove, int)> scored = <(ChessMove, int)>[];
-        final List<(ChessMove, int)> noisy = <(ChessMove, int)>[];
-        final int noise = strength.noiseCp;
-        int alpha = -mateScore - 1;
-        for (final ChessMove m in order) {
-          final int alphaBefore = alpha;
-          final int s = -ai._negamax(
+      final List<(ChessMove, int)> scored = <(ChessMove, int)>[];
+      final List<(ChessMove, int)> noisy = <(ChessMove, int)>[];
+      final int noise = strength.noiseCp;
+      int alpha = -mateScore - 1;
+      bool timedOut = false;
+      for (final ChessMove m in order) {
+        final int alphaBefore = alpha;
+        final int s;
+        try {
+          s = -ai._negamax(
             position.makeMove(m),
             depth - 1,
             -mateScore - 1,
             -alpha + noise,
             1,
           );
-          scored.add((m, s));
-          if (s > alpha) alpha = s;
-          // Scores at or below the window are only upper bounds: keep them
-          // out of reach of the noise so they never beat a real best move.
-          final bool exact = alphaBefore <= -mateScore || s > alphaBefore - noise;
-          final int jitter = noise > 0 && s.abs() < mateThreshold
-              ? rng.nextInt(noise * 2 + 1) - noise
-              : 0;
-          noisy.add((m, exact ? s + jitter : s - 2 * noise - 1));
+        } on _Timeout {
+          timedOut = true;
+          break;
         }
-        noisy.sort((a, b) => b.$2.compareTo(a.$2));
-        final ChessMove chosen = noisy.first.$1;
-        final int realScore = scored.firstWhere((e) => e.$1 == chosen).$2;
-        best = SearchResult(chosen, realScore, depth);
-        order = <ChessMove>[
-          for (final e in noisy) e.$1,
-        ];
-        if (realScore.abs() > mateThreshold) break;
-      } on _Timeout {
-        break;
+        scored.add((m, s));
+        if (s > alpha) alpha = s;
+        // Scores at or below the window are only upper bounds: keep them
+        // out of reach of the noise so they never beat a real best move.
+        final bool exact = alphaBefore <= -mateScore || s > alphaBefore - noise;
+        final int jitter = noise > 0 && s.abs() < mateThreshold
+            ? rng.nextInt(noise * 2 + 1) - noise
+            : 0;
+        noisy.add((m, exact ? s + jitter : s - 2 * noise - 1));
+        yield null;
       }
+      if (timedOut) return;
+      noisy.sort((a, b) => b.$2.compareTo(a.$2));
+      final ChessMove chosen = noisy.first.$1;
+      final int realScore = scored.firstWhere((e) => e.$1 == chosen).$2;
+      state.best = SearchResult(chosen, realScore, depth);
+      order = <ChessMove>[for (final e in noisy) e.$1];
+      if (realScore.abs() > mateThreshold) return;
     }
-    return best;
   }
 
   /// Convenience for background isolates: takes and returns plain values.
   static String? bestMoveUci((String fen, int level) args) {
     final ChessPosition pos = ChessPosition.fromFen(args.$1);
-    final AiStrength strength = const [
-      AiStrength.beginner,
-      AiStrength.easy,
-      AiStrength.medium,
-      AiStrength.hard,
-      AiStrength.expert,
-      AiStrength.grandmaster,
-    ][args.$2.clamp(0, 5)];
-    return search(pos, strength).move?.uci;
+    return search(pos, strengthFor(args.$2)).move?.uci;
+  }
+
+  /// Strength for an `AiDifficultyLevel` index (beginner .. grandmaster).
+  static AiStrength strengthFor(int level) => const [
+    AiStrength.beginner,
+    AiStrength.easy,
+    AiStrength.medium,
+    AiStrength.hard,
+    AiStrength.expert,
+    AiStrength.grandmaster,
+  ][level.clamp(0, 5)];
+
+  /// [bestMoveUci] for the web, where `compute` runs on the UI thread.
+  static Future<String?> bestMoveUciAsync(String fen, int level) async {
+    final ChessPosition pos = ChessPosition.fromFen(fen);
+    return (await searchAsync(pos, strengthFor(level))).move?.uci;
+  }
+
+  /// [analyse] for the web.
+  static Future<(String?, int)> analyseAsync(String fen) async {
+    final ChessPosition pos = ChessPosition.fromFen(fen);
+    final SearchResult r = await searchAsync(pos, AiStrength.analysis);
+    final int white = pos.sideToMove == PieceSide.white ? r.score : -r.score;
+    return (r.move?.uci, white);
   }
 
   /// Background-isolate analysis: best move (UCI) and score in centipawns
@@ -215,10 +278,17 @@ class ChessAi {
     if (standPat > alpha) alpha = standPat;
     if (qDepth > 6) return standPat;
 
-    final List<ChessMove> tactical =
-        legal.where((m) => m.isCapture || m.promotion != null).toList();
+    final List<ChessMove> tactical = legal
+        .where((m) => m.isCapture || m.promotion != null)
+        .toList();
     for (final ChessMove m in _ordered(pos, tactical, null)) {
-      final int s = -_quiesce(pos.makeMove(m), -beta, -alpha, ply + 1, qDepth + 1);
+      final int s = -_quiesce(
+        pos.makeMove(m),
+        -beta,
+        -alpha,
+        ply + 1,
+        qDepth + 1,
+      );
       if (s >= beta) return s;
       if (s > alpha) alpha = s;
     }
@@ -234,7 +304,10 @@ class ChessAi {
       int k = 0;
       if (m == first) k += 1000000;
       if (m.captured != null) {
-        k += 10000 + pieceValue(m.captured!.type) * 10 - pieceValue(m.piece.type) ~/ 10;
+        k +=
+            10000 +
+            pieceValue(m.captured!.type) * 10 -
+            pieceValue(m.piece.type) ~/ 10;
       }
       if (m.promotion != null) k += 9000 + pieceValue(m.promotion!);
       if (m.isCastle) k += 50;
@@ -250,7 +323,8 @@ class ChessAi {
     int nonPawnMaterial = 0;
     for (int i = 0; i < 64; i++) {
       final BoardPiece? p = pos[i];
-      if (p == null || p.type == ChessPieceType.king ||
+      if (p == null ||
+          p.type == ChessPieceType.king ||
           p.type == ChessPieceType.pawn) {
         continue;
       }
@@ -289,72 +363,468 @@ class ChessAi {
 // Piece-square tables (simplified evaluation function), white's view,
 // index 0 = a8 ... 63 = h1.
 const List<int> _pawnTable = [
-  0, 0, 0, 0, 0, 0, 0, 0,
-  50, 50, 50, 50, 50, 50, 50, 50,
-  10, 10, 20, 30, 30, 20, 10, 10,
-  5, 5, 10, 25, 25, 10, 5, 5,
-  0, 0, 0, 20, 20, 0, 0, 0,
-  5, -5, -10, 0, 0, -10, -5, 5,
-  5, 10, 10, -20, -20, 10, 10, 5,
-  0, 0, 0, 0, 0, 0, 0, 0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  50,
+  50,
+  50,
+  50,
+  50,
+  50,
+  50,
+  50,
+  10,
+  10,
+  20,
+  30,
+  30,
+  20,
+  10,
+  10,
+  5,
+  5,
+  10,
+  25,
+  25,
+  10,
+  5,
+  5,
+  0,
+  0,
+  0,
+  20,
+  20,
+  0,
+  0,
+  0,
+  5,
+  -5,
+  -10,
+  0,
+  0,
+  -10,
+  -5,
+  5,
+  5,
+  10,
+  10,
+  -20,
+  -20,
+  10,
+  10,
+  5,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
 ];
 const List<int> _knightTable = [
-  -50, -40, -30, -30, -30, -30, -40, -50,
-  -40, -20, 0, 0, 0, 0, -20, -40,
-  -30, 0, 10, 15, 15, 10, 0, -30,
-  -30, 5, 15, 20, 20, 15, 5, -30,
-  -30, 0, 15, 20, 20, 15, 0, -30,
-  -30, 5, 10, 15, 15, 10, 5, -30,
-  -40, -20, 0, 5, 5, 0, -20, -40,
-  -50, -40, -30, -30, -30, -30, -40, -50,
+  -50,
+  -40,
+  -30,
+  -30,
+  -30,
+  -30,
+  -40,
+  -50,
+  -40,
+  -20,
+  0,
+  0,
+  0,
+  0,
+  -20,
+  -40,
+  -30,
+  0,
+  10,
+  15,
+  15,
+  10,
+  0,
+  -30,
+  -30,
+  5,
+  15,
+  20,
+  20,
+  15,
+  5,
+  -30,
+  -30,
+  0,
+  15,
+  20,
+  20,
+  15,
+  0,
+  -30,
+  -30,
+  5,
+  10,
+  15,
+  15,
+  10,
+  5,
+  -30,
+  -40,
+  -20,
+  0,
+  5,
+  5,
+  0,
+  -20,
+  -40,
+  -50,
+  -40,
+  -30,
+  -30,
+  -30,
+  -30,
+  -40,
+  -50,
 ];
 const List<int> _bishopTable = [
-  -20, -10, -10, -10, -10, -10, -10, -20,
-  -10, 0, 0, 0, 0, 0, 0, -10,
-  -10, 0, 5, 10, 10, 5, 0, -10,
-  -10, 5, 5, 10, 10, 5, 5, -10,
-  -10, 0, 10, 10, 10, 10, 0, -10,
-  -10, 10, 10, 10, 10, 10, 10, -10,
-  -10, 5, 0, 0, 0, 0, 5, -10,
-  -20, -10, -10, -10, -10, -10, -10, -20,
+  -20,
+  -10,
+  -10,
+  -10,
+  -10,
+  -10,
+  -10,
+  -20,
+  -10,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  -10,
+  -10,
+  0,
+  5,
+  10,
+  10,
+  5,
+  0,
+  -10,
+  -10,
+  5,
+  5,
+  10,
+  10,
+  5,
+  5,
+  -10,
+  -10,
+  0,
+  10,
+  10,
+  10,
+  10,
+  0,
+  -10,
+  -10,
+  10,
+  10,
+  10,
+  10,
+  10,
+  10,
+  -10,
+  -10,
+  5,
+  0,
+  0,
+  0,
+  0,
+  5,
+  -10,
+  -20,
+  -10,
+  -10,
+  -10,
+  -10,
+  -10,
+  -10,
+  -20,
 ];
 const List<int> _rookTable = [
-  0, 0, 0, 0, 0, 0, 0, 0,
-  5, 10, 10, 10, 10, 10, 10, 5,
-  -5, 0, 0, 0, 0, 0, 0, -5,
-  -5, 0, 0, 0, 0, 0, 0, -5,
-  -5, 0, 0, 0, 0, 0, 0, -5,
-  -5, 0, 0, 0, 0, 0, 0, -5,
-  -5, 0, 0, 0, 0, 0, 0, -5,
-  0, 0, 0, 5, 5, 0, 0, 0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  5,
+  10,
+  10,
+  10,
+  10,
+  10,
+  10,
+  5,
+  -5,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  -5,
+  -5,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  -5,
+  -5,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  -5,
+  -5,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  -5,
+  -5,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  -5,
+  0,
+  0,
+  0,
+  5,
+  5,
+  0,
+  0,
+  0,
 ];
 const List<int> _queenTable = [
-  -20, -10, -10, -5, -5, -10, -10, -20,
-  -10, 0, 0, 0, 0, 0, 0, -10,
-  -10, 0, 5, 5, 5, 5, 0, -10,
-  -5, 0, 5, 5, 5, 5, 0, -5,
-  0, 0, 5, 5, 5, 5, 0, -5,
-  -10, 5, 5, 5, 5, 5, 0, -10,
-  -10, 0, 5, 0, 0, 0, 0, -10,
-  -20, -10, -10, -5, -5, -10, -10, -20,
+  -20,
+  -10,
+  -10,
+  -5,
+  -5,
+  -10,
+  -10,
+  -20,
+  -10,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  -10,
+  -10,
+  0,
+  5,
+  5,
+  5,
+  5,
+  0,
+  -10,
+  -5,
+  0,
+  5,
+  5,
+  5,
+  5,
+  0,
+  -5,
+  0,
+  0,
+  5,
+  5,
+  5,
+  5,
+  0,
+  -5,
+  -10,
+  5,
+  5,
+  5,
+  5,
+  5,
+  0,
+  -10,
+  -10,
+  0,
+  5,
+  0,
+  0,
+  0,
+  0,
+  -10,
+  -20,
+  -10,
+  -10,
+  -5,
+  -5,
+  -10,
+  -10,
+  -20,
 ];
 const List<int> _kingMidTable = [
-  -30, -40, -40, -50, -50, -40, -40, -30,
-  -30, -40, -40, -50, -50, -40, -40, -30,
-  -30, -40, -40, -50, -50, -40, -40, -30,
-  -30, -40, -40, -50, -50, -40, -40, -30,
-  -20, -30, -30, -40, -40, -30, -30, -20,
-  -10, -20, -20, -20, -20, -20, -20, -10,
-  20, 20, 0, 0, 0, 0, 20, 20,
-  20, 30, 10, 0, 0, 10, 30, 20,
+  -30,
+  -40,
+  -40,
+  -50,
+  -50,
+  -40,
+  -40,
+  -30,
+  -30,
+  -40,
+  -40,
+  -50,
+  -50,
+  -40,
+  -40,
+  -30,
+  -30,
+  -40,
+  -40,
+  -50,
+  -50,
+  -40,
+  -40,
+  -30,
+  -30,
+  -40,
+  -40,
+  -50,
+  -50,
+  -40,
+  -40,
+  -30,
+  -20,
+  -30,
+  -30,
+  -40,
+  -40,
+  -30,
+  -30,
+  -20,
+  -10,
+  -20,
+  -20,
+  -20,
+  -20,
+  -20,
+  -20,
+  -10,
+  20,
+  20,
+  0,
+  0,
+  0,
+  0,
+  20,
+  20,
+  20,
+  30,
+  10,
+  0,
+  0,
+  10,
+  30,
+  20,
 ];
 const List<int> _kingEndTable = [
-  -50, -40, -30, -20, -20, -30, -40, -50,
-  -30, -20, -10, 0, 0, -10, -20, -30,
-  -30, -10, 20, 30, 30, 20, -10, -30,
-  -30, -10, 30, 40, 40, 30, -10, -30,
-  -30, -10, 30, 40, 40, 30, -10, -30,
-  -30, -10, 20, 30, 30, 20, -10, -30,
-  -30, -30, 0, 0, 0, 0, -30, -30,
-  -50, -30, -30, -30, -30, -30, -30, -50,
+  -50,
+  -40,
+  -30,
+  -20,
+  -20,
+  -30,
+  -40,
+  -50,
+  -30,
+  -20,
+  -10,
+  0,
+  0,
+  -10,
+  -20,
+  -30,
+  -30,
+  -10,
+  20,
+  30,
+  30,
+  20,
+  -10,
+  -30,
+  -30,
+  -10,
+  30,
+  40,
+  40,
+  30,
+  -10,
+  -30,
+  -30,
+  -10,
+  30,
+  40,
+  40,
+  30,
+  -10,
+  -30,
+  -30,
+  -10,
+  20,
+  30,
+  30,
+  20,
+  -10,
+  -30,
+  -30,
+  -30,
+  0,
+  0,
+  0,
+  0,
+  -30,
+  -30,
+  -50,
+  -30,
+  -30,
+  -30,
+  -30,
+  -30,
+  -30,
+  -50,
 ];
+
+class _SearchState {
+  SearchResult? best;
+}

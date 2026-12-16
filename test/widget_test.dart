@@ -1,7 +1,9 @@
 import 'package:chess/core/localization/app_strings.dart';
 import 'package:chess/core/state/app_settings.dart';
 import 'package:chess/core/theme/app_theme.dart';
+import 'package:chess/core/chess/lessons.dart';
 import 'package:chess/features/academy/academy_screens.dart';
+import 'package:chess/features/academy/lesson_screens.dart';
 import 'package:chess/features/auth/auth_screens.dart';
 import 'package:chess/features/home/home_hub_screens.dart';
 import 'package:chess/features/match/live_match_screens.dart';
@@ -80,6 +82,8 @@ void main() {
       const AcademyHomeScreen(),
       const LessonsScreen(),
       const LessonCompleteScreen(),
+      const LessonTopicScreen(topic: LessonTopic.middlegame),
+      LessonPlayerScreen(lesson: kLessons[5]),
       const ActivePuzzleScreen(),
       const PuzzleCompleteScreen(),
       const LeaderboardScreen(),

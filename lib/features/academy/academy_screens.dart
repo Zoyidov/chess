@@ -6,6 +6,8 @@ import '../../core/theme/app_typography.dart';
 import '../../core/widgets/brutalist_widgets.dart';
 import '../../core/widgets/chart_widgets.dart';
 import '../../core/widgets/chess_artwork.dart';
+import '../../core/chess/lessons.dart';
+import 'lesson_screens.dart';
 
 /// Slide 6 — Screen 16: Chess Academy Home (`MASTER THE GAME.`, `YOUR PROGRESS`, `CONTINUE LEARNING`).
 class AcademyHomeScreen extends StatelessWidget {
@@ -16,6 +18,12 @@ class AcademyHomeScreen extends StatelessWidget {
     final p = context.palette;
     final s = context.strings;
     final settings = context.settings;
+    final int level = settings.academyLevel;
+    final int levelXp = settings.lessonXp % AppSettingsController.xpPerLevel;
+    final int done = kLessons.where((l) => settings.isLessonDone(l.id)).length;
+    final Lesson next = nextLesson(settings);
+    final List<Lesson> tactics = lessonsOf(LessonTopic.middlegame);
+    final Lesson daily = tactics[DateTime.now().day % tactics.length];
 
     return Scaffold(
       backgroundColor: p.background,
@@ -104,14 +112,18 @@ class AcademyHomeScreen extends StatelessWidget {
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
-                                      s.level12,
+                                      s.levelN(level),
                                       style: AppTypography.display(
                                         size: 32,
                                         color: p.heroTextPrimary,
                                       ),
                                     ),
                                     Text(
-                                      s.advancedLearner,
+                                      '${level >= 5
+                                          ? s.learnerAdvanced
+                                          : level >= 3
+                                          ? s.learnerIntermediate
+                                          : s.learnerBeginner} · ${s.lessonsDoneOf(done, kLessons.length)}',
                                       style: AppTypography.body(
                                         size: 11,
                                         color: p.heroTextSecondary,
@@ -141,15 +153,29 @@ class AcademyHomeScreen extends StatelessWidget {
                                   height: 5,
                                   color: Colors.white24,
                                   alignment: Alignment.centerLeft,
-                                  child: const FractionallySizedBox(
-                                    widthFactor: 1240 / 2000,
-                                    child: ColoredBox(color: Colors.white),
+                                  child: TweenAnimationBuilder<double>(
+                                    tween: Tween<double>(
+                                      begin: 0,
+                                      end:
+                                          levelXp /
+                                          AppSettingsController.xpPerLevel,
+                                    ),
+                                    duration: const Duration(milliseconds: 700),
+                                    curve: Curves.easeOutCubic,
+                                    builder: (context, v, _) =>
+                                        FractionallySizedBox(
+                                          widthFactor: v,
+                                          heightFactor: 1,
+                                          child: const ColoredBox(
+                                            color: Colors.white,
+                                          ),
+                                        ),
                                   ),
                                 ),
                               ),
                               const SizedBox(width: 10),
                               Text(
-                                '1240 / 2000 XP',
+                                '$levelXp / ${AppSettingsController.xpPerLevel} XP',
                                 style: AppTypography.body(
                                   size: 10,
                                   weight: 600,
@@ -188,7 +214,7 @@ class AcademyHomeScreen extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  s.italianGame,
+                                  context.tr(next.title),
                                   style: AppTypography.body(
                                     size: 14,
                                     weight: 700,
@@ -196,7 +222,7 @@ class AcademyHomeScreen extends StatelessWidget {
                                   ),
                                 ),
                                 Text(
-                                  s.italianGameMeta,
+                                  lessonMetaText(context, next),
                                   style: AppTypography.body(
                                     size: 10.5,
                                     color: p.textSecondary,
@@ -204,7 +230,7 @@ class AcademyHomeScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
-                                  s.italianGameDesc,
+                                  context.tr(next.summary),
                                   style: AppTypography.body(
                                     size: 10.5,
                                     height: 1.3,
@@ -213,16 +239,12 @@ class AcademyHomeScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 10),
                                 BrutalistButton(
-                                  label: s.resumeLesson,
+                                  key: const ValueKey('resume-lesson'),
+                                  label: done == 0
+                                      ? s.startLesson
+                                      : s.resumeLesson,
                                   height: 36,
-                                  onPressed: () {
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) =>
-                                            const LessonCompleteScreen(),
-                                      ),
-                                    );
-                                  },
+                                  onPressed: () => openLesson(context, next),
                                 ),
                               ],
                             ),
@@ -244,13 +266,7 @@ class AcademyHomeScreen extends StatelessWidget {
                     const SizedBox(height: 8),
                     BrutalistCard(
                       padding: const EdgeInsets.all(12),
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const LessonsScreen(),
-                          ),
-                        );
-                      },
+                      onTap: () => openLesson(context, daily),
                       child: Row(
                         children: [
                           MiniChessBoard(
@@ -263,7 +279,7 @@ class AcademyHomeScreen extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  s.tacticalAwareness,
+                                  '${s.tacticalAwareness}: ${context.tr(daily.title)}',
                                   style: AppTypography.body(
                                     size: 13.5,
                                     weight: 700,
@@ -272,7 +288,7 @@ class AcademyHomeScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  s.tacticalAwarenessDesc,
+                                  context.tr(daily.summary),
                                   style: AppTypography.body(
                                     size: 11,
                                     color: p.textSecondary,
@@ -324,6 +340,7 @@ class LessonsScreen extends StatelessWidget {
         bool dark,
         ChessPieceType piece,
         PieceSide side,
+        LessonTopic topic,
       })
     >
     topics = [
@@ -331,7 +348,8 @@ class LessonsScreen extends StatelessWidget {
         num: '01',
         title: s.opening,
         desc: s.openingDesc,
-        count: 18,
+        count: lessonsOf(LessonTopic.opening).length,
+        topic: LessonTopic.opening,
         dark: true,
         piece: ChessPieceType.pawn,
         side: PieceSide.white,
@@ -340,7 +358,8 @@ class LessonsScreen extends StatelessWidget {
         num: '02',
         title: s.middleGame,
         desc: s.middleGameDesc,
-        count: 24,
+        count: lessonsOf(LessonTopic.middlegame).length,
+        topic: LessonTopic.middlegame,
         dark: false,
         piece: ChessPieceType.knight,
         side: PieceSide.black,
@@ -349,7 +368,8 @@ class LessonsScreen extends StatelessWidget {
         num: '03',
         title: s.endgame,
         desc: s.endgameDesc,
-        count: 16,
+        count: lessonsOf(LessonTopic.endgame).length,
+        topic: LessonTopic.endgame,
         dark: false,
         piece: ChessPieceType.king,
         side: PieceSide.black,
@@ -385,7 +405,8 @@ class LessonsScreen extends StatelessWidget {
                           onTap: () {
                             Navigator.of(context).push(
                               MaterialPageRoute<void>(
-                                builder: (_) => const LessonCompleteScreen(),
+                                builder: (_) =>
+                                    LessonTopicScreen(topic: t.topic),
                               ),
                             );
                           },
@@ -429,7 +450,7 @@ class LessonsScreen extends StatelessWidget {
                                     ),
                                     const SizedBox(height: 12),
                                     Text(
-                                      s.lessonsCount(t.count),
+                                      '${s.lessonsCount(t.count)} · ${s.lessonsDoneOf(lessonsOf(t.topic).where((l) => context.settings.isLessonDone(l.id)).length, t.count)}',
                                       style: AppTypography.body(
                                         size: 11,
                                         weight: 600,
@@ -479,13 +500,27 @@ class LessonsScreen extends StatelessWidget {
 
 /// Slide 6 — Screen 18: Lesson Complete (`LESSON COMPLETE!`, `+120 XP`, `92%`, `08:45`).
 class LessonCompleteScreen extends StatelessWidget {
-  const LessonCompleteScreen({super.key});
+  const LessonCompleteScreen({super.key, this.result});
+
+  /// Outcome of the lesson just played. Null shows the totals only.
+  final LessonResult? result;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = context.strings;
     final settings = context.settings;
+    final LessonResult? r = result;
+    final int totalXp = settings.lessonXp;
+    final int level = settings.academyLevel;
+    final int levelXp = totalXp % AppSettingsController.xpPerLevel;
+    final Lesson next = r == null
+        ? nextLesson(settings)
+        : (lessonAfter(r.lesson) ?? nextLesson(settings));
+    final bool allDone = kLessons.every((l) => settings.isLessonDone(l.id));
+    final Duration t = r?.time ?? Duration.zero;
+    final String timeText =
+        '${t.inMinutes.toString().padLeft(2, '0')}:${(t.inSeconds % 60).toString().padLeft(2, '0')}';
 
     return Scaffold(
       backgroundColor: p.background,
@@ -556,7 +591,7 @@ class LessonCompleteScreen extends StatelessWidget {
                             Expanded(
                               child: _LessonMetricCol(
                                 label: s.xpEarned,
-                                value: '+120',
+                                value: '+${r?.xpEarned ?? 0}',
                                 sub: s.xpPoints,
                               ),
                             ),
@@ -564,15 +599,17 @@ class LessonCompleteScreen extends StatelessWidget {
                             Expanded(
                               child: _LessonMetricCol(
                                 label: s.accuracy.toUpperCase(),
-                                value: '92%',
-                                sub: s.greatPerformance,
+                                value: '${r?.accuracy ?? 100}%',
+                                sub: (r?.mistakes ?? 0) == 0
+                                    ? s.greatPerformance
+                                    : '${s.mistakesLabel}: ${r!.mistakes}',
                               ),
                             ),
                             VerticalDivider(color: Colors.white24, width: 16),
                             Expanded(
                               child: _LessonMetricCol(
                                 label: s.timeTaken,
-                                value: '08:45',
+                                value: timeText,
                                 sub: s.minutes,
                               ),
                             ),
@@ -591,14 +628,14 @@ class LessonCompleteScreen extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                s.level12.split(' ').first,
+                                s.levelN(level).split(' ').first,
                                 style: AppTypography.body(
                                   size: 9.5,
                                   color: p.textSecondary,
                                 ),
                               ),
                               Text(
-                                '12',
+                                '$level',
                                 style: AppTypography.display(
                                   size: 30,
                                   color: p.textPrimary,
@@ -619,7 +656,7 @@ class LessonCompleteScreen extends StatelessWidget {
                                   ),
                                 ),
                                 Text(
-                                  '1240 / 2000',
+                                  '$levelXp / ${AppSettingsController.xpPerLevel} · $totalXp XP',
                                   style: AppTypography.body(
                                     size: 13,
                                     weight: 700,
@@ -632,9 +669,23 @@ class LessonCompleteScreen extends StatelessWidget {
                                   height: 4,
                                   color: p.border,
                                   alignment: Alignment.centerLeft,
-                                  child: FractionallySizedBox(
-                                    widthFactor: 0.62,
-                                    child: Container(color: p.invertedFill),
+                                  child: TweenAnimationBuilder<double>(
+                                    tween: Tween<double>(
+                                      begin: 0,
+                                      end:
+                                          levelXp /
+                                          AppSettingsController.xpPerLevel,
+                                    ),
+                                    duration: const Duration(milliseconds: 800),
+                                    curve: Curves.easeOutCubic,
+                                    builder: (context, v, _) =>
+                                        FractionallySizedBox(
+                                          widthFactor: v,
+                                          heightFactor: 1,
+                                          child: Container(
+                                            color: p.invertedFill,
+                                          ),
+                                        ),
                                   ),
                                 ),
                               ],
@@ -673,7 +724,9 @@ class LessonCompleteScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  s.defendingEndgame,
+                                  allDone
+                                      ? s.allLessonsDone
+                                      : context.tr(next.title),
                                   style: AppTypography.body(
                                     size: 13.5,
                                     weight: 700,
@@ -682,7 +735,9 @@ class LessonCompleteScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  s.defendingEndgameDesc,
+                                  allDone
+                                      ? s.completedLabel
+                                      : context.tr(next.summary),
                                   style: AppTypography.body(
                                     size: 11,
                                     color: p.textSecondary,
@@ -713,8 +768,15 @@ class LessonCompleteScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 14),
                     BrutalistButton(
+                      key: const ValueKey('lesson-continue'),
                       label: s.continueLearning,
-                      onPressed: () => Navigator.of(context).pop(),
+                      onPressed: () {
+                        if (!allDone) {
+                          openLesson(context, next, replace: true);
+                        } else {
+                          Navigator.of(context).pop();
+                        }
+                      },
                     ),
                     const SizedBox(height: 10),
                     BrutalistButton(

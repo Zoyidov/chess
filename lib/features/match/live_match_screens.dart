@@ -21,24 +21,24 @@ String formatClock(Duration d) {
 }
 
 String aiLevelName(AppStrings s, AiDifficultyLevel level) => switch (level) {
-      AiDifficultyLevel.beginner => s.beginner,
-      AiDifficultyLevel.easy => s.easy,
-      AiDifficultyLevel.medium => s.medium,
-      AiDifficultyLevel.hard => s.hard,
-      AiDifficultyLevel.expert => s.expert,
-      AiDifficultyLevel.grandmaster => s.grandmaster,
-    };
+  AiDifficultyLevel.beginner => s.beginner,
+  AiDifficultyLevel.easy => s.easy,
+  AiDifficultyLevel.medium => s.medium,
+  AiDifficultyLevel.hard => s.hard,
+  AiDifficultyLevel.expert => s.expert,
+  AiDifficultyLevel.grandmaster => s.grandmaster,
+};
 
 String endReasonName(AppStrings s, GameEndReason reason) => switch (reason) {
-      GameEndReason.checkmate => s.reasonCheckmate,
-      GameEndReason.stalemate => s.reasonStalemate,
-      GameEndReason.fiftyMoveRule => s.reasonFiftyMove,
-      GameEndReason.threefoldRepetition => s.reasonThreefold,
-      GameEndReason.insufficientMaterial => s.reasonInsufficient,
-      GameEndReason.timeout => s.reasonTimeout,
-      GameEndReason.resignation => s.reasonResignation,
-      GameEndReason.agreement => s.reasonAgreement,
-    };
+  GameEndReason.checkmate => s.reasonCheckmate,
+  GameEndReason.stalemate => s.reasonStalemate,
+  GameEndReason.fiftyMoveRule => s.reasonFiftyMove,
+  GameEndReason.threefoldRepetition => s.reasonThreefold,
+  GameEndReason.insufficientMaterial => s.reasonInsufficient,
+  GameEndReason.timeout => s.reasonTimeout,
+  GameEndReason.resignation => s.reasonResignation,
+  GameEndReason.agreement => s.reasonAgreement,
+};
 
 String sideName(AppStrings s, PieceSide side) =>
     side == PieceSide.white ? s.whiteSide : s.blackSide;
@@ -72,12 +72,7 @@ class MatchSummary {
 
 /// Slide 5 — Screen 13: Live Match with full chess rules.
 class LiveMatchScreen extends StatefulWidget {
-  const LiveMatchScreen({
-    super.key,
-    this.mode,
-    this.aiLevel,
-    this.controller,
-  });
+  const LiveMatchScreen({super.key, this.mode, this.aiLevel, this.controller});
 
   /// Defaults to the mode and AI level chosen in settings.
   final GameModeType? mode;
@@ -109,7 +104,8 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
       _controller = MatchController(
         mode: mode,
         // Online play has no server yet: it uses a medium AI opponent.
-        aiLevel: widget.aiLevel ??
+        aiLevel:
+            widget.aiLevel ??
             (mode == GameModeType.online
                 ? AiDifficultyLevel.medium
                 : settings.aiDifficulty),
@@ -161,16 +157,16 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
   }
 
   MatchSummary _summary() => MatchSummary(
-        result: c.result!,
-        game: c.game,
-        mode: c.mode,
-        aiLevel: c.aiLevel,
-        whiteName: _name(PieceSide.white),
-        blackName: _name(PieceSide.black),
-        whiteTimeLeft: c.timeLeft(PieceSide.white),
-        blackTimeLeft: c.timeLeft(PieceSide.black),
-        humanSide: c.vsAi ? c.humanSide : null,
-      );
+    result: c.result!,
+    game: c.game,
+    mode: c.mode,
+    aiLevel: c.aiLevel,
+    whiteName: _name(PieceSide.white),
+    blackName: _name(PieceSide.black),
+    whiteTimeLeft: c.timeLeft(PieceSide.white),
+    blackTimeLeft: c.timeLeft(PieceSide.black),
+    humanSide: c.vsAi ? c.humanSide : null,
+  );
 
   void _openResult() {
     Navigator.of(context).pushReplacement(
@@ -182,9 +178,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
 
   void _openAnalysis() {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => GameAnalysisScreen(game: c.game),
-      ),
+      MaterialPageRoute<void>(builder: (_) => GameAnalysisScreen(game: c.game)),
     );
   }
 
@@ -218,9 +212,8 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
       if (c.aiAcceptsDraw()) {
         c.agreeDraw();
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(s.aiDeclinedDraw)),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(s.aiDeclinedDraw)));
       }
       return;
     }
@@ -296,7 +289,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
   String _statusText(AppStrings s) {
     final GameResult? r = c.result;
     if (r != null) {
-      final String who = r.isDraw ? s.draw : '${sideName(s, r.winner!)} ${s.winsRight}';
+      final String who = r.isDraw
+          ? s.draw
+          : '${sideName(s, r.winner!)} ${s.winsRight}';
       return '${s.gameOver} · $who · ${endReasonName(s, r.reason)}';
     }
     if (c.aiThinking) return s.aiThinking;
@@ -325,14 +320,17 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
     final PieceSide bottom = c.bottomSide;
     final PieceSide top = bottom.opposite;
 
-    Widget bar(PieceSide side) => _PlayerClockBar(
-          name: _name(side),
-          elo: _subtitle(side),
-          initials: _initials(side),
-          clock: formatClock(c.timeLeft(side)),
-          clockInverted: !c.isOver && c.turn == side,
-          activeDot: !c.isOver && c.turn == side,
-        );
+    Widget bar(PieceSide side) => ValueListenableBuilder<int>(
+      valueListenable: c.clockTick,
+      builder: (context, _, _) => _PlayerClockBar(
+        name: _name(side),
+        elo: _subtitle(side),
+        initials: _initials(side),
+        clock: formatClock(c.timeLeft(side)),
+        clockInverted: !c.isOver && c.turn == side,
+        activeDot: !c.isOver && c.turn == side,
+      ),
+    );
 
     return Scaffold(
       backgroundColor: p.background,
@@ -726,40 +724,42 @@ class MoveHistoryTable extends StatelessWidget {
     for (final pair in game.movePairs) {
       final int? whitePly = pair.white == null ? null : ++ply;
       final int? blackPly = pair.black == null ? null : ++ply;
-      rows.add(Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 30,
-              child: Text(
-                '${pair.number}.',
-                style: AppTypography.body(
-                  size: 12,
-                  tabular: true,
-                  color: p.textSecondary,
+      rows.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 30,
+                child: Text(
+                  '${pair.number}.',
+                  style: AppTypography.body(
+                    size: 12,
+                    tabular: true,
+                    color: p.textSecondary,
+                  ),
                 ),
               ),
-            ),
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: whitePly == null
-                    ? const SizedBox.shrink()
-                    : cell(whitePly, pair.white!, 600),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: whitePly == null
+                      ? const SizedBox.shrink()
+                      : cell(whitePly, pair.white!, 600),
+                ),
               ),
-            ),
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: blackPly == null
-                    ? const SizedBox.shrink()
-                    : cell(blackPly, pair.black!, 500),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: blackPly == null
+                      ? const SizedBox.shrink()
+                      : cell(blackPly, pair.black!, 500),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ));
+      );
     }
     assert(ply == moves.length);
 
@@ -790,9 +790,9 @@ class MoveHistoryTable extends StatelessWidget {
 
 /// Sample game shown when Analysis is opened outside a live match.
 ChessGame sampleAnalysisGame() => ChessGame.fromMoves(const [
-      'e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6', 'd3', 'd6', 'c3', 'Be7', //
-      'O-O', 'O-O', 'Re1', 'a6', 'Bb3', 'b5', 'Nbd2', 'Re8',
-    ]);
+  'e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6', 'd3', 'd6', 'c3', 'Be7', //
+  'O-O', 'O-O', 'Re1', 'a6', 'Bb3', 'b5', 'Nbd2', 'Re8',
+]);
 
 /// Slide 5 — Screen 14: Game Analysis with engine evaluation, best move
 /// and a navigable move history.
@@ -833,13 +833,15 @@ class _GameAnalysisScreenState extends State<GameAnalysisScreen> {
       _analysing = false;
       _scoreWhite = pos.isInCheck()
           ? (pos.sideToMove == PieceSide.white
-              ? -ChessAi.mateScore
-              : ChessAi.mateScore)
+                ? -ChessAi.mateScore
+                : ChessAi.mateScore)
           : 0;
     }
     if (!initial) setState(() {});
     if (!_analysing) return;
-    final (String?, int) r = await compute(ChessAi.analyse, pos.fen);
+    final (String?, int) r = kIsWeb
+        ? await ChessAi.analyseAsync(pos.fen)
+        : await compute(ChessAi.analyse, pos.fen);
     if (!mounted || req != _request) return;
     setState(() {
       _analysing = false;
@@ -972,8 +974,9 @@ class _GameAnalysisScreenState extends State<GameAnalysisScreen> {
                       boardTheme: settings.boardTheme,
                       lastMoveFrom: shown?.move.from,
                       lastMoveTo: shown?.move.to,
-                      checkSquare:
-                          pos.isInCheck() ? pos.kingSquare(pos.sideToMove) : null,
+                      checkSquare: pos.isInCheck()
+                          ? pos.kingSquare(pos.sideToMove)
+                          : null,
                       hintSquares: _showBest && best != null
                           ? {best.from, best.to}
                           : const <int>{},
@@ -1021,8 +1024,8 @@ class _GameAnalysisScreenState extends State<GameAnalysisScreen> {
                                   _analysing
                                       ? s.analysing
                                       : (pos.legalMoves.isEmpty
-                                          ? s.gameIsOver
-                                          : '${sideName(s, pos.sideToMove)} · ${s.goodMove}'),
+                                            ? s.gameIsOver
+                                            : '${sideName(s, pos.sideToMove)} · ${s.goodMove}'),
                                   style: AppTypography.body(
                                     size: 11,
                                     color: p.textSecondary,
@@ -1035,7 +1038,9 @@ class _GameAnalysisScreenState extends State<GameAnalysisScreen> {
                                   height: 34,
                                   onPressed: best == null
                                       ? null
-                                      : () => setState(() => _showBest = !_showBest),
+                                      : () => setState(
+                                          () => _showBest = !_showBest,
+                                        ),
                                 ),
                               ],
                             ),
@@ -1125,7 +1130,15 @@ class MatchFinishedScreen extends StatelessWidget {
   final MatchSummary? summary;
 
   MatchSummary _sample(AppStrings s) {
-    final ChessGame g = ChessGame.fromMoves(const ['e4', 'e5', 'Bc4', 'Nc6', 'Qh5', 'Nf6', 'Qxf7#']);
+    final ChessGame g = ChessGame.fromMoves(const [
+      'e4',
+      'e5',
+      'Bc4',
+      'Nc6',
+      'Qh5',
+      'Nf6',
+      'Qxf7#',
+    ]);
     return MatchSummary(
       result: g.result!,
       game: g,
@@ -1170,8 +1183,9 @@ class MatchFinishedScreen extends StatelessWidget {
         sum.game.moves.where((m) => m.side == side && test(m)).length;
     String statusFor(PieceSide side) =>
         r.isDraw ? s.draw : (r.winner == side ? s.win : s.defeated);
-    Color statusColor(PieceSide side) =>
-        r.isDraw ? p.textSecondary : (r.winner == side ? p.positive : p.negative);
+    Color statusColor(PieceSide side) => r.isDraw
+        ? p.textSecondary
+        : (r.winner == side ? p.positive : p.negative);
 
     return Scaffold(
       backgroundColor: p.background,
@@ -1244,7 +1258,8 @@ class MatchFinishedScreen extends StatelessWidget {
                             type: ChessPieceType.king,
                             side: kingSide,
                             size: 124,
-                            withConfetti: !r.isDraw &&
+                            withConfetti:
+                                !r.isDraw &&
                                 (human == null || r.winner == human),
                           ),
                           Positioned(
@@ -1286,7 +1301,8 @@ class MatchFinishedScreen extends StatelessWidget {
                           child: _StatCard(
                             label: s.reasonLabel,
                             value: endReasonName(s, r.reason),
-                            caption: sum.mode == GameModeType.ai ||
+                            caption:
+                                sum.mode == GameModeType.ai ||
                                     sum.mode == GameModeType.online
                                 ? '${s.aiOpponent} · ${aiLevelName(s, sum.aiLevel)}'
                                 : s.localPassPlay,
@@ -1314,7 +1330,8 @@ class MatchFinishedScreen extends StatelessWidget {
                           Row(
                             children: [
                               PlayerAvatar(
-                                initials: sum.whiteName.characters.first.toUpperCase(),
+                                initials: sum.whiteName.characters.first
+                                    .toUpperCase(),
                                 size: 34,
                               ),
                               const SizedBox(width: 8),
@@ -1391,7 +1408,8 @@ class MatchFinishedScreen extends StatelessWidget {
                               ),
                               const SizedBox(width: 8),
                               PlayerAvatar(
-                                initials: sum.blackName.characters.first.toUpperCase(),
+                                initials: sum.blackName.characters.first
+                                    .toUpperCase(),
                                 size: 34,
                               ),
                             ],
@@ -1403,14 +1421,18 @@ class MatchFinishedScreen extends StatelessWidget {
                             right: '${count(PieceSide.black, (_) => true)}',
                           ),
                           _SummaryRow(
-                            left: '${count(PieceSide.white, (m) => m.move.isCapture)}',
+                            left:
+                                '${count(PieceSide.white, (m) => m.move.isCapture)}',
                             label: s.capturesLabel,
-                            right: '${count(PieceSide.black, (m) => m.move.isCapture)}',
+                            right:
+                                '${count(PieceSide.black, (m) => m.move.isCapture)}',
                           ),
                           _SummaryRow(
-                            left: '${count(PieceSide.white, (m) => m.san.contains('+') || m.san.contains('#'))}',
+                            left:
+                                '${count(PieceSide.white, (m) => m.san.contains('+') || m.san.contains('#'))}',
                             label: s.checksLabel,
-                            right: '${count(PieceSide.black, (m) => m.san.contains('+') || m.san.contains('#'))}',
+                            right:
+                                '${count(PieceSide.black, (m) => m.san.contains('+') || m.san.contains('#'))}',
                           ),
                           _SummaryRow(
                             left: formatClock(sum.whiteTimeLeft),
@@ -1438,14 +1460,14 @@ class MatchFinishedScreen extends StatelessWidget {
                       label: s.shareResult,
                       trailingIcon: Icons.share_outlined,
                       onPressed: () async {
-                        final String pgn = '[White "${sum.whiteName}"]\n'
+                        final String pgn =
+                            '[White "${sum.whiteName}"]\n'
                             '[Black "${sum.blackName}"]\n'
                             '[Result "${r.score}"]\n\n${sum.game.pgn}\n';
                         await Clipboard.setData(ClipboardData(text: pgn));
                         if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(s.pgnCopied)),
-                        );
+                        ScaffoldMessenger.of(context)
+                            .showSnackBar(SnackBar(content: Text(s.pgnCopied)));
                       },
                     ),
                     const SizedBox(height: 10),

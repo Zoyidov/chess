@@ -11,37 +11,30 @@ enum BoardThemeType {
   green;
 
   (Color light, Color dark) get colors => switch (this) {
-        BoardThemeType.classic => (
-            AppColors.classicLightSquare,
-            AppColors.classicDarkSquare,
-          ),
-        BoardThemeType.wood => (
-            AppColors.woodLightSquare,
-            AppColors.woodDarkSquare,
-          ),
-        BoardThemeType.blue => (
-            AppColors.slateLightSquare,
-            AppColors.slateDarkSquare,
-          ),
-        BoardThemeType.green => (
-            AppColors.tournamentLightSquare,
-            AppColors.tournamentDarkSquare,
-          ),
-      };
+    BoardThemeType.classic => (
+      AppColors.classicLightSquare,
+      AppColors.classicDarkSquare,
+    ),
+    BoardThemeType.wood => (
+      AppColors.woodLightSquare,
+      AppColors.woodDarkSquare,
+    ),
+    BoardThemeType.blue => (
+      AppColors.slateLightSquare,
+      AppColors.slateDarkSquare,
+    ),
+    BoardThemeType.green => (
+      AppColors.tournamentLightSquare,
+      AppColors.tournamentDarkSquare,
+    ),
+  };
 }
 
 enum ExperienceLevel { beginner, intermediate, professional }
 
 enum GameModeType { online, friend, ai, localPassPlay }
 
-enum AiDifficultyLevel {
-  beginner,
-  easy,
-  medium,
-  hard,
-  expert,
-  grandmaster,
-}
+enum AiDifficultyLevel { beginner, easy, medium, hard, expert, grandmaster }
 
 /// Global reactive state for locale, theme mode, board theme, and preferences.
 class AppSettingsController extends ChangeNotifier {
@@ -58,6 +51,8 @@ class AppSettingsController extends ChangeNotifier {
   int _puzzleRating = 1201;
   int _puzzlesSolved = 0;
   int _puzzleIndex = 0;
+  final Set<String> _completedLessons = <String>{};
+  int _lessonXp = 0;
 
   AppLocale get locale => _locale;
   ThemeMode get themeMode => _themeMode;
@@ -75,6 +70,16 @@ class AppSettingsController extends ChangeNotifier {
 
   /// Index of the next puzzle to play in the built-in puzzle set.
   int get puzzleIndex => _puzzleIndex;
+
+  /// Ids of finished lessons.
+  Set<String> get completedLessons =>
+      Set<String>.unmodifiable(_completedLessons);
+  bool isLessonDone(String id) => _completedLessons.contains(id);
+
+  /// XP earned in the academy. Every [xpPerLevel] XP is one level.
+  int get lessonXp => _lessonXp;
+  static const int xpPerLevel = 100;
+  int get academyLevel => 1 + _lessonXp ~/ xpPerLevel;
 
   void setLocale(AppLocale locale) {
     if (_locale == locale) return;
@@ -138,6 +143,13 @@ class AppSettingsController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Records a finished lesson. Replaying a lesson earns XP again, at half.
+  void completeLesson(String id, int xp) {
+    final bool first = _completedLessons.add(id);
+    _lessonXp += first ? xp : xp ~/ 2;
+    notifyListeners();
+  }
+
   void setPuzzleIndex(int index) {
     if (_puzzleIndex == index) return;
     _puzzleIndex = index;
@@ -160,8 +172,8 @@ class AppSettingsScope extends InheritedNotifier<AppSettingsController> {
   }) : super(notifier: controller);
 
   static AppSettingsController of(BuildContext context) {
-    final AppSettingsScope? scope =
-        context.dependOnInheritedWidgetOfExactType<AppSettingsScope>();
+    final AppSettingsScope? scope = context
+        .dependOnInheritedWidgetOfExactType<AppSettingsScope>();
     assert(scope != null, 'AppSettingsScope not found in widget tree');
     return scope!.notifier!;
   }

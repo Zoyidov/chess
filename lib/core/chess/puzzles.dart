@@ -12,6 +12,7 @@ class ChessPuzzle {
     required this.fen,
     required this.mateIn,
     required this.rating,
+    this.solution = const <String>[],
   });
 
   final int id;
@@ -21,13 +22,17 @@ class ChessPuzzle {
   final int mateIn;
   final int rating;
 
+  /// Main line in UCI, solver and defender moves alternating. Other mates are
+  /// also accepted; the line only makes the usual answer instant.
+  final List<String> solution;
+
   PieceSide get sideToMove => ChessPosition.fromFen(fen).sideToMove;
 
   PuzzleDifficulty get difficulty => switch (mateIn) {
-        1 => PuzzleDifficulty.easy,
-        2 => PuzzleDifficulty.medium,
-        _ => PuzzleDifficulty.hard,
-      };
+    1 => PuzzleDifficulty.easy,
+    2 => PuzzleDifficulty.medium,
+    _ => PuzzleDifficulty.hard,
+  };
 }
 
 /// Built-in puzzle set. Every entry is verified by `test/puzzles_test.dart`.
@@ -37,47 +42,58 @@ const List<ChessPuzzle> kPuzzles = <ChessPuzzle>[
     fen: '6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1',
     mateIn: 1,
     rating: 800,
+    solution: <String>['d1d8'],
   ),
   ChessPuzzle(
     id: 2,
     fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4',
     mateIn: 1,
     rating: 850,
+    solution: <String>['h5f7'],
   ),
   ChessPuzzle(
     id: 3,
     fen: '6rk/6pp/8/6N1/8/8/1Q6/6K1 w - - 0 1',
     mateIn: 1,
     rating: 950,
+    solution: <String>['g5f7'],
   ),
   ChessPuzzle(
     id: 4,
     fen: '5r1k/6pp/7N/8/2Q5/8/6PP/6K1 w - - 0 1',
     mateIn: 2,
     rating: 1150,
+    solution: <String>['c4g8', 'f8g8', 'h6f7'],
   ),
   ChessPuzzle(
     id: 5,
     fen: 'r2qkb1r/pp2nppp/3p4/2pNN1B1/2BnP3/3P4/PPP2PPP/R2bK2R w KQkq - 1 1',
     mateIn: 2,
     rating: 1250,
+    solution: <String>['d5f6', 'g7f6', 'c4f7'],
   ),
   ChessPuzzle(
     id: 6,
     fen: '6k1/pp4p1/2p5/2bp4/8/P5Pb/1P3rrP/2BRRN1K b - - 0 1',
     mateIn: 2,
     rating: 1300,
+    solution: <String>['g2g1', 'h1g1', 'f2f1'],
   ),
   ChessPuzzle(
     id: 7,
     fen: 'r1b1kb1r/pppp1ppp/5q2/4n3/3KP3/2N3PN/PPP4P/R1BQ1B1R b kq - 0 1',
     mateIn: 3,
     rating: 1500,
+    solution: <String>['f8c5', 'd4c5', 'f6b6', 'c5d5', 'b6d6'],
   ),
 ];
 
 /// Rating points earned for a solve.
-int puzzleRatingGain(ChessPuzzle puzzle, {required int mistakes, required int hints}) {
+int puzzleRatingGain(
+  ChessPuzzle puzzle, {
+  required int mistakes,
+  required int hints,
+}) {
   final int base = 6 + puzzle.mateIn * 4;
   return (base - mistakes * 4 - hints * 3).clamp(0, base);
 }
@@ -92,7 +108,8 @@ class PuzzleSession {
   int movesMade = 0;
   int mistakes = 0;
   int hintsUsed = 0;
-  bool get solved => game.result?.reason == GameEndReason.checkmate &&
+  bool get solved =>
+      game.result?.reason == GameEndReason.checkmate &&
       game.result?.winner == puzzle.sideToMove;
 
   int get movesRemaining => puzzle.mateIn - movesMade;
@@ -100,9 +117,9 @@ class PuzzleSession {
 
   /// SAN of the solver's moves played so far.
   List<String> get solverMoves => [
-        for (final PlayedMove m in game.moves)
-          if (m.side == solverSide) m.san,
-      ];
+    for (final PlayedMove m in game.moves)
+      if (m.side == solverSide) m.san,
+  ];
 
   /// Applies an already-judged move and the opponent's reply.
   void applyCorrect(ChessMove move, ChessMove? reply) {
@@ -123,6 +140,42 @@ class PuzzleSession {
     game = ChessGame(fen: puzzle.fen);
     movesMade = 0;
   }
+
+  /// Whether the moves so far follow the stored main line.
+  bool get onMainLine {
+    final List<String> played = [
+      for (final PlayedMove m in game.moves) m.move.uci,
+    ];
+    if (played.length > puzzle.solution.length) return false;
+    for (int i = 0; i < played.length; i++) {
+      if (played[i] != puzzle.solution[i]) return false;
+    }
+    return true;
+  }
+
+  /// Instant verdict without a search, or null when [judge] must decide.
+  /// Returns whether [uci] is right and the defender's reply (UCI).
+  (bool, String?)? quickJudge(String uci) {
+    final ChessPosition pos = game.position;
+    final ChessMove? move = pos.parseMove(uci);
+    if (move == null) return (false, null);
+    final ChessPosition next = pos.makeMove(move);
+    if (next.isCheckmate) return (true, null);
+    if (movesRemaining <= 1) return (false, null);
+    if (onMainLine) {
+      final int ply = game.moves.length;
+      if (puzzle.solution[ply] == uci && ply + 1 < puzzle.solution.length) {
+        return (true, puzzle.solution[ply + 1]);
+      }
+    }
+    return null;
+  }
+
+  /// The main-line move when the solver is still on it, else null.
+  String? get quickHint =>
+      onMainLine && game.moves.length < puzzle.solution.length
+      ? puzzle.solution[game.moves.length]
+      : null;
 
   /// Judges [uci] in [fen] with [remaining] solver moves left.
   /// Returns whether it keeps a forced mate, and the defender's reply (UCI)
@@ -145,16 +198,18 @@ class PuzzleSession {
     if (replies.isEmpty) return null;
     final List<ChessMove> stubborn = solverMovesLeft > 1
         ? replies
-            .where((r) =>
-                !ChessAi.canForceMate(pos.makeMove(r), solverMovesLeft - 1))
-            .toList()
+              .where(
+                (r) =>
+                    !ChessAi.canForceMate(pos.makeMove(r), solverMovesLeft - 1),
+              )
+              .toList()
         : replies;
     final List<ChessMove> pool = stubborn.isEmpty ? replies : stubborn;
     int natural(ChessMove m) =>
         (m.isCapture ? 2 : 0) + (pos.makeMove(m).isInCheck() ? 1 : 0);
-    return (List<ChessMove>.of(pool)
-          ..sort((a, b) => natural(b).compareTo(natural(a))))
-        .first;
+    return (List<ChessMove>.of(
+      pool,
+    )..sort((a, b) => natural(b).compareTo(natural(a)))).first;
   }
 
   /// A move that keeps the forced mate (checks first), as UCI.

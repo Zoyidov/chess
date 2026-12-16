@@ -395,6 +395,9 @@ class _ActivePuzzleScreenState extends State<ActivePuzzleScreen> {
   bool _busy = false;
   int _hintsLeft = 3;
   final Stopwatch _watch = Stopwatch();
+
+  /// Ticks once a second so only the clock text rebuilds, not the board.
+  final ValueNotifier<int> _clockTick = ValueNotifier<int>(0);
   Timer? _ticker;
   int _request = 0;
 
@@ -409,13 +412,14 @@ class _ActivePuzzleScreenState extends State<ActivePuzzleScreen> {
     _session = PuzzleSession(kPuzzles[_index]);
     _watch.start();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
+      _clockTick.value++;
     });
   }
 
   @override
   void dispose() {
     _ticker?.cancel();
+    _clockTick.dispose();
     _request++;
     super.dispose();
   }
@@ -458,32 +462,37 @@ class _ActivePuzzleScreenState extends State<ActivePuzzleScreen> {
     final AppStrings str = context.strings;
     final int req = ++_request;
     final String fen = _s.game.position.fen;
+    final int remaining = _s.movesRemaining;
+    final (bool, String?)? quick = _s.quickJudge(move.uci);
+    // Show the move straight away; a wrong one slides back afterwards.
     setState(() {
       _busy = true;
       _selected = null;
       _targets = <int>{};
       _hint = <int>{};
+      _say(null);
+      _s.game.play(move);
     });
-    final (bool, String?) verdict = await compute(PuzzleSession.judge, (
-      fen,
-      move.uci,
-      _s.movesRemaining,
-    ));
+    final (bool, String?) verdict =
+        quick ??
+        (kIsWeb
+            ? PuzzleSession.judge((fen, move.uci, remaining))
+            : await compute(PuzzleSession.judge, (fen, move.uci, remaining)));
     if (!mounted || req != _request) return;
     if (!verdict.$1) {
       setState(() {
-        _busy = false;
         _s.mistakes++;
         _say(str.wrongMove, error: true);
       });
+      await Future<void>.delayed(const Duration(milliseconds: 550));
+      if (!mounted || req != _request) return;
+      setState(() {
+        _s.game.undo();
+        _busy = false;
+      });
       return;
     }
-    final ChessPosition before = _s.game.position;
-    final ChessMove? reply = verdict.$2 == null
-        ? null
-        : before.makeMove(move).parseMove(verdict.$2!);
     setState(() {
-      _s.game.play(move);
       _s.movesMade++;
       _say(str.correctMove);
     });
@@ -493,6 +502,9 @@ class _ActivePuzzleScreenState extends State<ActivePuzzleScreen> {
     }
     await Future<void>.delayed(const Duration(milliseconds: 450));
     if (!mounted || req != _request) return;
+    final ChessMove? reply = verdict.$2 == null
+        ? null
+        : _s.game.position.parseMove(verdict.$2!);
     setState(() {
       if (reply != null) _s.game.play(reply);
       _busy = false;
@@ -541,10 +553,13 @@ class _ActivePuzzleScreenState extends State<ActivePuzzleScreen> {
     }
     final int req = ++_request;
     setState(() => _busy = true);
-    final String? uci = await compute(PuzzleSession.hint, (
-      _s.game.position.fen,
-      _s.movesRemaining,
-    ));
+    final String fen = _s.game.position.fen;
+    final int remaining = _s.movesRemaining;
+    final String? uci =
+        _s.quickHint ??
+        (kIsWeb
+            ? PuzzleSession.hint((fen, remaining))
+            : await compute(PuzzleSession.hint, (fen, remaining)));
     if (!mounted || req != _request) return;
     setState(() {
       _busy = false;
@@ -559,6 +574,8 @@ class _ActivePuzzleScreenState extends State<ActivePuzzleScreen> {
   }
 
   void _undo() {
+    // While a move is being checked or answered, let it finish first.
+    if (_busy) return;
     _request++;
     setState(() {
       _busy = false;
@@ -665,11 +682,14 @@ class _ActivePuzzleScreenState extends State<ActivePuzzleScreen> {
                                   color: p.textSecondary,
                                 ),
                               ),
-                              Text(
-                                _puzzleClock(_watch.elapsed),
-                                style: AppTypography.display(
-                                  size: 22,
-                                  color: p.textPrimary,
+                              ValueListenableBuilder<int>(
+                                valueListenable: _clockTick,
+                                builder: (context, _, _) => Text(
+                                  _puzzleClock(_watch.elapsed),
+                                  style: AppTypography.display(
+                                    size: 22,
+                                    color: p.textPrimary,
+                                  ),
                                 ),
                               ),
                             ],

@@ -21,13 +21,15 @@ class ChooseGameModeScreen extends StatelessWidget {
     final settings = context.settings;
 
     final List<
-        ({
-          GameModeType mode,
-          IconData icon,
-          String title,
-          String desc,
-          VoidCallback onTap,
-        })> modes = [
+      ({
+        GameModeType mode,
+        IconData icon,
+        String title,
+        String desc,
+        VoidCallback onTap,
+      })
+    >
+    modes = [
       (
         mode: GameModeType.online,
         icon: Icons.language,
@@ -212,13 +214,15 @@ class AiDifficultyScreen extends StatelessWidget {
     final settings = context.settings;
 
     final List<
-        ({
-          AiDifficultyLevel level,
-          String title,
-          String desc,
-          int bars,
-          bool crown,
-        })> tiers = [
+      ({
+        AiDifficultyLevel level,
+        String title,
+        String desc,
+        int bars,
+        bool crown,
+      })
+    >
+    tiers = [
       (
         level: AiDifficultyLevel.beginner,
         title: s.beginner,
@@ -439,16 +443,14 @@ class _MatchmakingScreenState extends State<MatchmakingScreen>
     duration: const Duration(seconds: 6),
   )..repeat();
 
-  int _seconds = 18;
+  final ValueNotifier<int> _seconds = ValueNotifier<int>(18);
   Timer? _clockTimer;
 
   @override
   void initState() {
     super.initState();
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) {
-        setState(() => _seconds++);
-      }
+      _seconds.value++;
     });
   }
 
@@ -456,6 +458,7 @@ class _MatchmakingScreenState extends State<MatchmakingScreen>
   void dispose() {
     _radarCtrl.dispose();
     _clockTimer?.cancel();
+    _seconds.dispose();
     super.dispose();
   }
 
@@ -554,9 +557,13 @@ class _MatchmakingScreenState extends State<MatchmakingScreen>
                                         for (int i = 0; i < 4; i++)
                                           Transform.translate(
                                             offset: Offset(
-                                              math.cos(angle + i * math.pi / 2) *
+                                              math.cos(
+                                                    angle + i * math.pi / 2,
+                                                  ) *
                                                   orbitR,
-                                              math.sin(angle + i * math.pi / 2) *
+                                              math.sin(
+                                                    angle + i * math.pi / 2,
+                                                  ) *
                                                   orbitR,
                                             ),
                                             child: Opacity(
@@ -583,12 +590,15 @@ class _MatchmakingScreenState extends State<MatchmakingScreen>
                     ),
                     const SizedBox(height: 8),
 
-                    Text(
-                      _formatClock(_seconds),
-                      textAlign: TextAlign.center,
-                      style: AppTypography.display(
-                        size: 32,
-                        color: p.textPrimary,
+                    ValueListenableBuilder<int>(
+                      valueListenable: _seconds,
+                      builder: (context, sec, _) => Text(
+                        _formatClock(sec),
+                        textAlign: TextAlign.center,
+                        style: AppTypography.display(
+                          size: 32,
+                          color: p.textPrimary,
+                        ),
                       ),
                     ),
                     Text(
@@ -657,8 +667,9 @@ class _MatchmakingScreenState extends State<MatchmakingScreen>
                             ),
                             Container(
                               width: 1,
-                              margin:
-                                  const EdgeInsets.symmetric(horizontal: 12),
+                              margin: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
                               color: p.border,
                             ),
                             Expanded(
