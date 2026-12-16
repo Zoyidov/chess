@@ -8,7 +8,8 @@ plugins {
 
 android {
     namespace = "com.zoyidov.chess"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications needs 37, above Flutter's default.
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
