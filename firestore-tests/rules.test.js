@@ -551,3 +551,32 @@ describe('game lists', () => {
     await assertFails(env.unauthenticatedContext().firestore().collection('users').get());
   });
 });
+
+describe('phone numbers without a code', () => {
+  const anon = (uid) =>
+    env
+      .authenticatedContext(uid, { firebase: { sign_in_provider: 'anonymous' } })
+      .firestore();
+  const claim = (uid) => ({ uid, createdAt: ts() });
+
+  test('a device account reserves a free number, once', async () => {
+    await assertSucceeds(anon('dave').doc('phones/998912719555').get());
+    await assertSucceeds(anon('dave').doc('phones/998912719555').set(claim('dave')));
+    await assertSucceeds(anon('dave').doc('phones/998912719555').get());
+    // Taken: another account can neither read nor overwrite it.
+    await assertFails(anon('erin').doc('phones/998912719555').get());
+    await assertFails(anon('erin').doc('phones/998912719555').set(claim('erin')));
+    await assertFails(anon('erin').doc('phones/998912719555').delete());
+    await assertSucceeds(anon('dave').doc('phones/998912719555').delete());
+  });
+
+  test('numbers are reserved only as written, by device accounts', async () => {
+    await assertFails(db('alice').doc('phones/998912719555').set(claim('alice')));
+    await assertFails(anon('dave').doc('phones/998912719555').set(claim('erin')));
+    await assertFails(anon('dave').doc('phones/99891271955').set(claim('dave')));
+    await assertFails(anon('dave').doc('phones/998012719555').set(claim('dave')));
+    await assertFails(
+      anon('dave').doc('phones/998912719555').set({ ...claim('dave'), coach: true }),
+    );
+  });
+});

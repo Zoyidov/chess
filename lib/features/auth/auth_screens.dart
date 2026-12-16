@@ -1,8 +1,9 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/localization/online_strings.dart';
 import '../../core/online/online_service.dart';
+import '../../core/online/phone_number.dart';
 import '../../core/state/app_settings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
@@ -18,12 +19,6 @@ void _enterMainApp(BuildContext context) {
     (route) => false,
   );
 }
-
-/// Apple sign-in is offered where Apple supports it without extra setup.
-bool get _appleSupported =>
-    kIsWeb ||
-    defaultTargetPlatform == TargetPlatform.iOS ||
-    defaultTargetPlatform == TargetPlatform.macOS;
 
 /// Shared by the sign-in screens: runs an account action, shows its error,
 /// and leaves the screen when the player is signed in.
@@ -78,19 +73,17 @@ mixin _AuthFlow<T extends StatefulWidget> on State<T> {
     if (ok == true) done();
   }
 
-  Widget sso({bool phone = true}) => _SsoButtonsStack(
+  /// Google, Apple (coming soon) and phone.
+  Widget sso() => _SsoButtonsStack(
     onGoogle: busy ? null : () => signInWith((s) => s.signInWithGoogle()),
-    onApple: _appleSupported && !busy
-        ? () => signInWith((s) => s.signInWithApple())
-        : null,
-    showApple: _appleSupported,
-    onPhone: phone && !busy
-        ? () => openChild(const PhoneSignInScreen(returnAfterSignIn: true))
-        : null,
+    onPhone: busy
+        ? null
+        : () => openChild(const PhoneSignInScreen(returnAfterSignIn: true)),
   );
 }
 
-/// Slide 2 — Screen 4: Sign In (`SIGN IN`).
+/// Slide 2 — Screen 4: Sign In (`SIGN IN`). Google or a phone number;
+/// Apple is coming soon.
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key, this.returnAfterSignIn = false});
 
@@ -105,16 +98,6 @@ class _SignInScreenState extends State<SignInScreen>
     with _AuthFlow<SignInScreen> {
   @override
   bool get returnAfterSignIn => widget.returnAfterSignIn;
-
-  final TextEditingController _emailCtrl = TextEditingController();
-  final TextEditingController _passwordCtrl = TextEditingController();
-
-  @override
-  void dispose() {
-    _emailCtrl.dispose();
-    _passwordCtrl.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -169,58 +152,12 @@ class _SignInScreenState extends State<SignInScreen>
                         ),
                       ],
                     ),
-                    const SizedBox(height: 18),
-                    BrutalistTextField(
-                      label: s.emailLabel,
-                      hint: s.emailHint,
-                      controller: _emailCtrl,
-                      keyboardType: TextInputType.emailAddress,
-                    ),
-                    const SizedBox(height: 14),
-                    BrutalistTextField(
-                      label: s.passwordLabel,
-                      hint: s.passwordHint,
-                      controller: _passwordCtrl,
-                      obscureText: true,
-                    ),
-                    const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: InkWell(
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const ForgotPasswordScreen(),
-                            ),
-                          );
-                        },
-                        child: Text(
-                          s.forgotPasswordLink,
-                          style: AppTypography.body(
-                            size: 12,
-                            weight: 600,
-                            color: p.textPrimary,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    BrutalistButton(
-                      key: const ValueKey('email-sign-in'),
-                      label: s.signInTitle,
-                      onPressed: busy
-                          ? null
-                          : () => signInWith(
-                              (svc) => svc.signInWithEmail(
-                                _emailCtrl.text,
-                                _passwordCtrl.text,
-                              ),
-                            ),
-                    ),
-                    const SizedBox(height: 18),
-                    _DividerWithLabel(label: s.orContinueWith),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 26),
                     sso(),
+                    if (busy) ...[
+                      const SizedBox(height: 16),
+                      const Center(child: CircularProgressIndicator()),
+                    ],
                     if (!widget.returnAfterSignIn) ...[
                       const SizedBox(height: 12),
                       TextButton(
@@ -242,21 +179,6 @@ class _SignInScreenState extends State<SignInScreen>
                         const ThreeSquareMark(squareSize: 6),
                         const SizedBox(width: 14),
                         Expanded(child: Container(height: 1, color: p.border)),
-                        const SizedBox(width: 14),
-                        InkWell(
-                          onTap: () => openChild(
-                            const CreateAccountScreen(returnAfterSignIn: true),
-                          ),
-                          child: Text(
-                            s.createAccountCta,
-                            style: AppTypography.body(
-                              size: 11,
-                              weight: 700,
-                              letterSpacing: 0.8,
-                              color: p.textPrimary,
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                   ],
@@ -266,418 +188,15 @@ class _SignInScreenState extends State<SignInScreen>
           ],
         ),
       ),
-    );
-  }
-}
-
-/// Slide 2 — Screen 5: Create Account (`CREATE ACCOUNT`).
-class CreateAccountScreen extends StatefulWidget {
-  const CreateAccountScreen({super.key, this.returnAfterSignIn = false});
-
-  final bool returnAfterSignIn;
-
-  @override
-  State<CreateAccountScreen> createState() => _CreateAccountScreenState();
-}
-
-class _CreateAccountScreenState extends State<CreateAccountScreen>
-    with _AuthFlow<CreateAccountScreen> {
-  @override
-  bool get returnAfterSignIn => widget.returnAfterSignIn;
-
-  Future<void> _create() async {
-    final OnlineStrings o = context.strings.online;
-    if (_nameCtrl.text.trim().isEmpty) {
-      toast(o.nameRequired);
-      return;
-    }
-    if (!_acceptedTerms) {
-      toast(o.acceptTermsFirst);
-      return;
-    }
-    await signInWith(
-      (svc) => svc.signUpWithEmail(
-        _nameCtrl.text,
-        _emailCtrl.text,
-        _passwordCtrl.text,
-      ),
-    );
-  }
-
-  final TextEditingController _nameCtrl = TextEditingController();
-  final TextEditingController _emailCtrl = TextEditingController();
-  final TextEditingController _passwordCtrl = TextEditingController();
-  bool _acceptedTerms = true;
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _emailCtrl.dispose();
-    _passwordCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final s = context.strings;
-
-    return Scaffold(
-      backgroundColor: p.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            const BrutalistTopBar(showDivider: false),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                s.createAccountTitle,
-                                style: AppTypography.display(
-                                  size: 42,
-                                  height: 0.94,
-                                  color: p.textPrimary,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                s.createAccountSubtitle,
-                                style: AppTypography.body(
-                                  size: 12,
-                                  color: p.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        const SculptedChessPiece(
-                          type: ChessPieceType.pawn,
-                          side: PieceSide.white,
-                          size: 96,
-                          withPlinth: true,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    BrutalistTextField(
-                      label: s.fullNameLabel,
-                      hint: s.fullNameHint,
-                      controller: _nameCtrl,
-                    ),
-                    const SizedBox(height: 12),
-                    BrutalistTextField(
-                      label: s.emailLabel,
-                      hint: s.emailHint,
-                      controller: _emailCtrl,
-                      keyboardType: TextInputType.emailAddress,
-                    ),
-                    const SizedBox(height: 12),
-                    BrutalistTextField(
-                      label: s.passwordLabel,
-                      hint: s.createPasswordHint,
-                      controller: _passwordCtrl,
-                      obscureText: true,
-                    ),
-                    const SizedBox(height: 12),
-                    InkWell(
-                      onTap: () =>
-                          setState(() => _acceptedTerms = !_acceptedTerms),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 18,
-                            height: 18,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: _acceptedTerms
-                                  ? p.invertedFill
-                                  : p.surface,
-                              border: Border.all(
-                                color: p.strongBorder,
-                                width: 1,
-                              ),
-                            ),
-                            child: _acceptedTerms
-                                ? Icon(
-                                    Icons.check,
-                                    size: 13,
-                                    color: p.invertedText,
-                                  )
-                                : null,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text.rich(
-                              TextSpan(
-                                style: AppTypography.body(
-                                  size: 11,
-                                  color: p.textSecondary,
-                                ),
-                                children: [
-                                  TextSpan(text: s.agreeTermsPrefix),
-                                  TextSpan(
-                                    text: s.termsOfService,
-                                    style: TextStyle(
-                                      color: p.textPrimary,
-                                      decoration: TextDecoration.underline,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  TextSpan(text: s.andWord),
-                                  TextSpan(
-                                    text: s.privacyPolicy,
-                                    style: TextStyle(
-                                      color: p.textPrimary,
-                                      decoration: TextDecoration.underline,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  TextSpan(text: s.agreeTermsSuffix),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    BrutalistButton(
-                      key: const ValueKey('create-account'),
-                      label: s.createAccountCta,
-                      onPressed: busy ? null : _create,
-                    ),
-                    const SizedBox(height: 16),
-                    _DividerWithLabel(label: s.orContinueWith),
-                    const SizedBox(height: 12),
-                    sso(),
-                    const SizedBox(height: 18),
-                    Row(
-                      children: [
-                        const ThreeSquareMark(squareSize: 6),
-                        const SizedBox(width: 12),
-                        Expanded(child: Container(height: 1, color: p.border)),
-                        const SizedBox(width: 12),
-                        Flexible(
-                          flex: 4,
-                          child: InkWell(
-                            onTap: () => Navigator.of(context).pop(),
-                            child: Text.rich(
-                              TextSpan(
-                                style: AppTypography.body(
-                                  size: 10.5,
-                                  color: p.textSecondary,
-                                ),
-                                children: [
-                                  TextSpan(text: s.alreadyHaveAccount),
-                                  TextSpan(
-                                    text: s.signInTitle,
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      color: p.textPrimary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Slide 2 — Screen 6: Forgot Password (`FORGOT PASSWORD?`).
-class ForgotPasswordScreen extends StatefulWidget {
-  const ForgotPasswordScreen({super.key});
-
-  @override
-  State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
-}
-
-class _ForgotPasswordScreenState extends State<ForgotPasswordScreen>
-    with _AuthFlow<ForgotPasswordScreen> {
-  @override
-  bool get returnAfterSignIn => true;
-
-  final TextEditingController _emailCtrl = TextEditingController();
-
-  @override
-  void dispose() {
-    _emailCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final s = context.strings;
-
-    return Scaffold(
-      backgroundColor: p.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            const BrutalistTopBar(showDivider: false),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                s.forgotPasswordTitle,
-                                style: AppTypography.display(
-                                  size: 42,
-                                  height: 0.94,
-                                  color: p.textPrimary,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                s.forgotPasswordSubtitle,
-                                style: AppTypography.body(
-                                  size: 12,
-                                  color: p.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        const SculptedChessPiece(
-                          type: ChessPieceType.knight,
-                          side: PieceSide.black,
-                          size: 96,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 22),
-                    BrutalistTextField(
-                      label: s.emailLabel,
-                      hint: s.emailAddressHint,
-                      controller: _emailCtrl,
-                      keyboardType: TextInputType.emailAddress,
-                    ),
-                    const SizedBox(height: 16),
-                    BrutalistButton(
-                      label: s.sendResetLink,
-                      onPressed: busy
-                          ? null
-                          : () async {
-                              final bool ok = await run(
-                                (svc) => svc.sendPasswordReset(_emailCtrl.text),
-                              );
-                              if (ok && mounted) toast(s.online.resetSent);
-                            },
-                    ),
-                    const SizedBox(height: 20),
-                    Row(
-                      children: [
-                        const ThreeSquareMark(squareSize: 6),
-                        const SizedBox(width: 14),
-                        Expanded(child: Container(height: 1, color: p.border)),
-                        const SizedBox(width: 14),
-                        InkWell(
-                          onTap: () => Navigator.of(context).pop(),
-                          child: Text.rich(
-                            TextSpan(
-                              style: AppTypography.body(
-                                size: 11,
-                                color: p.textSecondary,
-                              ),
-                              children: [
-                                TextSpan(text: s.backToSignIn),
-                                TextSpan(
-                                  text: s.signInTitle,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    color: p.textPrimary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const PerspectiveChessboardStrip(height: 68, fadeTop: false),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DividerWithLabel extends StatelessWidget {
-  const _DividerWithLabel({required this.label});
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Row(
-      children: [
-        Expanded(child: Container(height: 1, color: p.border)),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: Text(
-            label,
-            style: AppTypography.body(
-              size: 10,
-              weight: 600,
-              letterSpacing: 1.0,
-              color: p.textMuted,
-            ),
-          ),
-        ),
-        Expanded(child: Container(height: 1, color: p.border)),
-      ],
     );
   }
 }
 
 class _SsoButtonsStack extends StatelessWidget {
-  const _SsoButtonsStack({
-    required this.onGoogle,
-    required this.onApple,
-    required this.onPhone,
-    this.showApple = true,
-  });
+  const _SsoButtonsStack({required this.onGoogle, required this.onPhone});
 
   final VoidCallback? onGoogle;
-  final VoidCallback? onApple;
   final VoidCallback? onPhone;
-  final bool showApple;
 
   @override
   Widget build(BuildContext context) {
@@ -685,52 +204,100 @@ class _SsoButtonsStack extends StatelessWidget {
     final s = context.strings;
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         BrutalistButton(
           key: const ValueKey('google-sign-in'),
           label: s.continueWithGoogle,
           outlined: true,
           showArrow: false,
-          height: 44,
+          height: 48,
           leadingWidget: Text(
             'G',
             style: AppTypography.body(size: 15, weight: 700, color: p.info),
           ),
           onPressed: onGoogle,
         ),
-        if (showApple) ...[
-          const SizedBox(height: 10),
-          BrutalistButton(
-            label: s.continueWithApple,
-            outlined: true,
-            showArrow: false,
-            height: 44,
-            leadingWidget: Icon(Icons.apple, size: 18, color: p.textPrimary),
-            onPressed: onApple,
+        const SizedBox(height: 10),
+        BrutalistButton(
+          key: const ValueKey('phone-sign-in'),
+          label: s.online.continueWithPhone,
+          outlined: true,
+          showArrow: false,
+          height: 48,
+          leadingWidget: Icon(
+            Icons.phone_iphone,
+            size: 17,
+            color: p.textPrimary,
           ),
-        ],
-        if (onPhone != null) ...[
-          const SizedBox(height: 10),
-          BrutalistButton(
-            key: const ValueKey('phone-sign-in'),
-            label: s.online.continueWithPhone,
-            outlined: true,
-            showArrow: false,
-            height: 44,
-            leadingWidget: Icon(
-              Icons.phone_iphone,
-              size: 17,
-              color: p.textPrimary,
-            ),
-            onPressed: onPhone,
-          ),
-        ],
+          onPressed: onPhone,
+        ),
+        const SizedBox(height: 10),
+        const _AppleComingSoon(),
       ],
     );
   }
 }
 
-/// Sign-in with an SMS code.
+/// Apple sign-in, shown greyed out until it is ready.
+class _AppleComingSoon extends StatelessWidget {
+  const _AppleComingSoon();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final s = context.strings;
+    return Semantics(
+      button: true,
+      enabled: false,
+      label: '${s.continueWithApple}, ${s.online.comingSoon}',
+      child: ExcludeSemantics(
+        child: Container(
+          key: const ValueKey('apple-coming-soon'),
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(border: Border.all(color: p.border)),
+          child: Row(
+            children: [
+              Icon(Icons.apple, size: 18, color: p.textMuted),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  s.continueWithApple,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.body(
+                    size: 12.5,
+                    weight: 600,
+                    color: p.textMuted,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                color: p.border,
+                child: Text(
+                  s.online.comingSoon,
+                  style: AppTypography.body(
+                    size: 9,
+                    weight: 700,
+                    letterSpacing: 0.8,
+                    color: p.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Sign-in with a phone number: +998 and nine digits. Until SMS codes are
+/// on ([kPhoneSmsCode]) the number signs in at once and the account stays
+/// on this device; after that the screen asks for the code.
 class PhoneSignInScreen extends StatefulWidget {
   const PhoneSignInScreen({super.key, this.returnAfterSignIn = false});
 
@@ -742,7 +309,7 @@ class PhoneSignInScreen extends StatefulWidget {
 
 class _PhoneSignInScreenState extends State<PhoneSignInScreen>
     with _AuthFlow<PhoneSignInScreen> {
-  final TextEditingController _phone = TextEditingController(text: '+998');
+  final TextEditingController _phone = TextEditingController();
   final TextEditingController _code = TextEditingController();
   PhoneVerification? _verification;
 
@@ -750,18 +317,37 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen>
   bool get returnAfterSignIn => widget.returnAfterSignIn;
 
   @override
+  void initState() {
+    super.initState();
+    _phone.addListener(_onType);
+  }
+
+  @override
   void dispose() {
+    _phone.removeListener(_onType);
     _phone.dispose();
     _code.dispose();
     super.dispose();
   }
 
-  String get _number => _phone.text.replaceAll(RegExp(r'[^0-9+]'), '');
+  void _onType() => setState(() {});
 
-  Future<void> _sendCode() async {
+  /// `998XXXXXXXXX`, or null until nine digits are typed.
+  String? get _digits => uzPhoneDigits(_phone.text);
+
+  Future<void> _submit() async {
+    final String? d = _digits;
+    if (d == null) {
+      toast(context.strings.online.error('invalid-phone-number'));
+      return;
+    }
+    if (!kPhoneSmsCode) {
+      await signInWith((svc) => svc.signInWithPhoneNumber('+$d'));
+      return;
+    }
     PhoneVerification? v;
     final bool ok = await run((svc) async {
-      v = await svc.startPhoneSignIn(_number);
+      v = await svc.startPhoneSignIn('+$d');
     });
     if (!ok || !mounted) return;
     if (v!.completed) {
@@ -769,7 +355,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen>
       return;
     }
     setState(() => _verification = v);
-    toast(context.strings.online.codeSentTo(_number));
+    toast(context.strings.online.codeSentTo(formatUzPhone(d)));
   }
 
   Future<void> _confirm() async {
@@ -782,6 +368,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen>
   Widget build(BuildContext context) {
     final p = context.palette;
     final o = context.strings.online;
+    final bool ready = _digits != null;
     return Scaffold(
       backgroundColor: p.background,
       body: SafeArea(
@@ -803,26 +390,34 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen>
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      o.phoneSubtitle,
+                      kPhoneSmsCode ? o.phoneSubtitle : o.phoneSubtitleNoCode,
                       style: AppTypography.body(
                         size: 12.5,
                         color: p.textSecondary,
                       ),
                     ),
                     const SizedBox(height: 18),
-                    BrutalistTextField(
-                      key: const ValueKey('phone-field'),
-                      label: o.phoneLabel,
-                      hint: o.phoneHint,
+                    Text(
+                      o.phoneLabel,
+                      style: AppTypography.body(
+                        size: 10,
+                        weight: 700,
+                        letterSpacing: 1.0,
+                        color: p.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    _PhoneField(
                       controller: _phone,
-                      keyboardType: TextInputType.phone,
+                      enabled: !busy && _verification == null,
+                      onSubmitted: ready && !busy ? _submit : null,
                     ),
                     const SizedBox(height: 14),
                     if (_verification == null)
                       BrutalistButton(
-                        key: const ValueKey('send-code'),
-                        label: o.sendCode,
-                        onPressed: busy ? null : _sendCode,
+                        key: const ValueKey('phone-continue'),
+                        label: kPhoneSmsCode ? o.sendCode : o.phoneSignInButton,
+                        onPressed: busy || !ready ? null : _submit,
                       )
                     else ...[
                       BrutalistTextField(
@@ -839,7 +434,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen>
                         onPressed: busy ? null : _confirm,
                       ),
                       TextButton(
-                        onPressed: busy ? null : _sendCode,
+                        onPressed: busy ? null : _submit,
                         child: Text(o.sendCode),
                       ),
                     ],
@@ -847,12 +442,99 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen>
                       const SizedBox(height: 16),
                       const Center(child: CircularProgressIndicator()),
                     ],
+                    if (!kPhoneSmsCode) ...[
+                      const SizedBox(height: 18),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.info_outline,
+                            size: 15,
+                            color: p.textSecondary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              o.phoneDeviceNote,
+                              key: const ValueKey('phone-device-note'),
+                              style: AppTypography.body(
+                                size: 11.5,
+                                color: p.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// `+998` and a field that takes nine digits as `## ### ## ##`.
+class _PhoneField extends StatelessWidget {
+  const _PhoneField({
+    required this.controller,
+    required this.enabled,
+    required this.onSubmitted,
+  });
+
+  final TextEditingController controller;
+  final bool enabled;
+  final VoidCallback? onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final TextStyle big = AppTypography.body(
+      size: 18,
+      weight: 700,
+      tabular: true,
+      color: p.textPrimary,
+    );
+    return Container(
+      height: 54,
+      decoration: BoxDecoration(border: Border.all(color: p.strongBorder)),
+      child: Row(
+        children: [
+          Container(
+            width: 72,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: p.invertedFill),
+            child: Text(
+              '+998',
+              key: const ValueKey('phone-prefix'),
+              style: big.copyWith(color: p.invertedText),
+            ),
+          ),
+          Expanded(
+            child: TextField(
+              key: const ValueKey('phone-field'),
+              controller: controller,
+              enabled: enabled,
+              autofocus: true,
+              keyboardType: TextInputType.phone,
+              textInputAction: TextInputAction.done,
+              inputFormatters: const <TextInputFormatter>[UzPhoneFormatter()],
+              onSubmitted: (_) => onSubmitted?.call(),
+              style: big,
+              cursorColor: p.textPrimary,
+              decoration: InputDecoration(
+                border: InputBorder.none,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                hintText: '90 123 45 67',
+                hintStyle: big.copyWith(color: p.textMuted),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

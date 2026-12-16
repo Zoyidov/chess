@@ -4,6 +4,7 @@ import '../chess/chess_game.dart';
 import 'online_game_logic.dart';
 import 'online_models.dart';
 import 'online_service.dart';
+import 'phone_number.dart';
 
 /// A shared in-memory "server" for tests and previews. Several
 /// [MemoryOnlineService]s can use one backend to play each other.
@@ -23,6 +24,9 @@ class MemoryOnlineBackend {
   final Map<String, Map<String, dynamic>> rooms = {};
   final Map<String, Set<String>> devices = {};
   final Map<String, String> passwords = {};
+
+  /// Reserved phone numbers (`998...`) and the account holding each.
+  final Map<String, String> phones = {};
   int _ids = 0;
 
   final StreamController<void> _changes = StreamController<void>.broadcast(
@@ -90,6 +94,11 @@ class MemoryOnlineService extends OnlineService {
   late final StreamSubscription<void> _sub;
   OnlineUser? _user;
 
+  /// Digits of this account's phone number (`998...`), and whether an SMS
+  /// code proved it.
+  String? _phone;
+  bool _phoneVerified = false;
+
   @override
   bool get isAvailable => true;
   @override
@@ -108,14 +117,22 @@ class MemoryOnlineService extends OnlineService {
     return id;
   }
 
-  void _signIn(String uid, {String? name}) {
+  void _signIn(String uid, {String? name, String? phone}) {
     if (backend.users[uid] == null) backend.addPlayer(uid, name ?? uid);
     _user = OnlineUser(
       uid: uid,
       displayName: backend.profile(uid)!.displayName,
+      phone: phone == null ? null : formatUzPhone(phone),
     );
     notifyListeners();
   }
+
+  @override
+  bool get signOutDeletesAccount =>
+      _user != null && _phone != null && !_phoneVerified;
+
+  @override
+  bool get canSeeBestMove => _user != null && _phone == kBestMovePhone;
 
   Stream<T> _watch<T>(T Function() read) async* {
     yield read();
@@ -163,8 +180,40 @@ class MemoryOnlineService extends OnlineService {
       _MemoryPhone(this, phone);
 
   @override
+  Future<void> signInWithPhoneNumber(String phoneNumber) async {
+    final String? digits = uzPhoneDigits(phoneNumber);
+    if (digits == null) throw const OnlineException('invalid-phone-number');
+    final String? owner = backend.phones[digits];
+    final String uid = 'p:$digits';
+    if (owner != null && owner != _user?.uid) {
+      throw const OnlineException('phone-taken');
+    }
+    backend.phones[digits] = uid;
+    _phone = digits;
+    _phoneVerified = false;
+    _signIn(
+      uid,
+      name: 'Player ${digits.substring(digits.length - 4)}',
+      phone: digits,
+    );
+  }
+
+  void _forgetPhone() {
+    final String? d = _phone;
+    if (d != null && backend.phones[d] == _user?.uid) backend.phones.remove(d);
+    _phone = null;
+    _phoneVerified = false;
+  }
+
+  @override
   Future<void> signOut() async {
     await cancelMatchmaking();
+    if (signOutDeletesAccount) {
+      await deleteAccount();
+      return;
+    }
+    _phone = null;
+    _phoneVerified = false;
     _user = null;
     notifyListeners();
   }
@@ -177,7 +226,9 @@ class MemoryOnlineService extends OnlineService {
 
   @override
   Future<void> deleteAccount() async {
-    backend.users.remove(_uid);
+    final String uid = _uid;
+    _forgetPhone();
+    backend.users.remove(uid);
     _user = null;
     backend.changed();
   }
@@ -546,9 +597,13 @@ class _MemoryPhone implements PhoneVerification {
     if (smsCode != '123456') {
       throw const OnlineException('invalid-verification-code');
     }
+    final String digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    service._phone = digits;
+    service._phoneVerified = true;
     service._signIn(
-      'p:$phone',
-      name: 'Player ${phone.substring(phone.length - 4)}',
+      'p:$digits',
+      name: 'Player ${digits.substring(digits.length - 4)}',
+      phone: digits,
     );
   }
 }

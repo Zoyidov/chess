@@ -14,10 +14,13 @@ U sizning `firebase login` hisobingiz bilan bazani yaratadi, qoidalar, indekslar
 
 Konsol → **Authentication → Sign-in method**:
 
-- **Email/Password**: yoqing.
 - **Google**: yoqing, qo'llab-quvvatlash emailini tanlang.
-- **Phone**: yoqing. Sinash uchun **Phone numbers for testing** bo'limiga raqam va kod qo'shsangiz, SMS yuborilmaydi va pul ketmaydi.
-- **Apple** (ixtiyoriy, faqat iOS): Apple Developer hisobi kerak.
+- **Anonymous**: yoqing. Telefon raqam bilan kirish hozircha SMS kodsiz ishlaydi: qurilmaga anonim akkaunt ochiladi va raqam `phones/{raqam}` hujjatida shu akkauntga band qilinadi.
+- **Email/Password**: ilovada endi ishlatilmaydi, o'chirib qo'yishingiz mumkin.
+- **Phone** (keyinroq): SMS kodni yoqmoqchi bo'lsangiz, shu usulni yoqing va `lib/core/online/phone_number.dart` dagi `kPhoneSmsCode` ni `true` qiling.
+- **Apple**: tez orada. Apple Developer hisobi kerak bo'ladi.
+
+Telefon akkaunti cheklovi: SMS tasdiqlash yo'q ekan, akkaunt faqat o'sha qurilmada yashaydi. Boshqa qurilmadan shu raqam bilan kirib bo'lmaydi, akkauntdan chiqilsa u o'chadi va raqam bo'shaydi.
 
 ## 3. Android: SHA kalitlari va yangi konfiguratsiya
 

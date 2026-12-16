@@ -12,6 +12,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/brutalist_widgets.dart';
 import '../../core/widgets/chess_artwork.dart';
+import '../match/best_move_hint.dart';
 import '../match/live_match_screens.dart';
 import 'online_lobby_screen.dart';
 
@@ -33,6 +34,17 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
   bool _owns = false;
   bool _resultShown = false;
   String? _shownError;
+  final BestMoveHint _bestMove = BestMoveHint();
+
+  @override
+  void initState() {
+    super.initState();
+    _bestMove.addListener(_onHint);
+  }
+
+  void _onHint() {
+    if (mounted) setState(() {});
+  }
 
   OnlineMatchController get c => _controller!;
 
@@ -58,6 +70,9 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
     AppRuntime.visibleGameId = null;
     c.removeListener(_onChange);
     if (_owns) c.dispose();
+    _bestMove
+      ..removeListener(_onHint)
+      ..dispose();
     super.dispose();
   }
 
@@ -277,6 +292,13 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
     final settings = context.settings;
     final PieceSide bottom = c.bottomSide;
     final PieceSide top = bottom.opposite;
+    // Hidden from everyone but the account the server marks for it, and
+    // never in a rated game, so the ladder stays fair.
+    final bool bestMoveAllowed =
+        OnlineScope.of(context).canSeeBestMove &&
+        c.isMyTurn &&
+        c.pendingPromotion == null &&
+        !(c.data?.rated ?? true);
 
     Widget bar(PieceSide side) => ValueListenableBuilder<int>(
       valueListenable: c.clockTick,
@@ -336,6 +358,9 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
                               lastMoveFrom: c.lastFrom,
                               lastMoveTo: c.lastTo,
                               checkSquare: c.checkSquare,
+                              hintSquares: bestMoveAllowed
+                                  ? _bestMove.squaresFor(c.position.fen)
+                                  : const <int>{},
                               flipped: c.flipped,
                               onSquareTap: c.tapSquare,
                             ),
@@ -353,17 +378,21 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
                                 onCancel: c.cancelPromotion,
                               )
                             else
-                              Text(
-                                _status(s),
-                                key: const ValueKey('online-status'),
-                                textAlign: TextAlign.center,
-                                style: AppTypography.body(
-                                  size: 12,
-                                  weight: 700,
-                                  letterSpacing: 0.4,
-                                  color: c.checkSquare != null && c.isActive
-                                      ? p.negative
-                                      : p.textPrimary,
+                              SecretBestMoveArea(
+                                enabled: bestMoveAllowed,
+                                onAsk: () => _bestMove.show(c.position.fen),
+                                child: Text(
+                                  _status(s),
+                                  key: const ValueKey('online-status'),
+                                  textAlign: TextAlign.center,
+                                  style: AppTypography.body(
+                                    size: 12,
+                                    weight: 700,
+                                    letterSpacing: 0.4,
+                                    color: c.checkSquare != null && c.isActive
+                                        ? p.negative
+                                        : p.textPrimary,
+                                  ),
                                 ),
                               ),
                             if (c.data?.isOver ?? false) ...[

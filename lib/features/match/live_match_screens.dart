@@ -7,6 +7,7 @@ import '../../core/chess/chess_game.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/localization/online_strings.dart';
 import '../../core/localization/stats_strings.dart';
+import '../../core/online/online_service.dart';
 import '../../core/state/app_settings.dart';
 import '../../core/stats/game_history.dart';
 import '../../core/stats/game_record.dart';
@@ -15,6 +16,7 @@ import '../../core/theme/app_typography.dart';
 import '../../core/widgets/brutalist_widgets.dart';
 import '../../core/widgets/chart_widgets.dart';
 import '../../core/widgets/chess_artwork.dart';
+import 'best_move_hint.dart';
 import 'match_controller.dart';
 
 String formatClock(Duration d) {
@@ -103,6 +105,7 @@ class LiveMatchScreen extends StatefulWidget {
 
 class _LiveMatchScreenState extends State<LiveMatchScreen> {
   MatchController? _controller;
+  final BestMoveHint _bestMove = BestMoveHint();
   bool _ownsController = false;
   bool _resultShown = false;
 
@@ -137,9 +140,22 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    _bestMove.addListener(_onHint);
+  }
+
+  void _onHint() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
     c.removeListener(_onChange);
     if (_ownsController) c.dispose();
+    _bestMove
+      ..removeListener(_onHint)
+      ..dispose();
     super.dispose();
   }
 
@@ -370,6 +386,13 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
     final settings = context.settings;
     final PieceSide bottom = c.bottomSide;
     final PieceSide top = bottom.opposite;
+    // Hidden from everyone but the account the server marks for it.
+    final bool bestMoveAllowed =
+        OnlineScope.of(context).canSeeBestMove &&
+        !c.isOver &&
+        c.isHumanTurn &&
+        !c.aiThinking &&
+        c.pendingPromotion == null;
 
     Widget bar(PieceSide side) => ValueListenableBuilder<int>(
       valueListenable: c.clockTick,
@@ -418,6 +441,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
                       lastMoveFrom: c.lastFrom,
                       lastMoveTo: c.lastTo,
                       checkSquare: c.checkSquare,
+                      hintSquares: bestMoveAllowed
+                          ? _bestMove.squaresFor(c.position.fen)
+                          : const <int>{},
                       flipped: c.flipped,
                       onSquareTap: c.tapSquare,
                     ),
@@ -431,17 +457,21 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
                         onCancel: c.cancelPromotion,
                       )
                     else
-                      Text(
-                        _statusText(s),
-                        key: const ValueKey('match-status'),
-                        textAlign: TextAlign.center,
-                        style: AppTypography.body(
-                          size: 12,
-                          weight: 700,
-                          letterSpacing: 0.4,
-                          color: c.checkSquare != null && !c.isOver
-                              ? p.negative
-                              : p.textPrimary,
+                      SecretBestMoveArea(
+                        enabled: bestMoveAllowed,
+                        onAsk: () => _bestMove.show(c.position.fen),
+                        child: Text(
+                          _statusText(s),
+                          key: const ValueKey('match-status'),
+                          textAlign: TextAlign.center,
+                          style: AppTypography.body(
+                            size: 12,
+                            weight: 700,
+                            letterSpacing: 0.4,
+                            color: c.checkSquare != null && !c.isOver
+                                ? p.negative
+                                : p.textPrimary,
+                          ),
                         ),
                       ),
                     const SizedBox(height: 10),

@@ -55,6 +55,22 @@ abstract class OnlineService extends ChangeNotifier {
 
   /// Sends an SMS code to [phoneNumber] (international format, +998...).
   Future<PhoneVerification> startPhoneSignIn(String phoneNumber);
+
+  /// Signs in with a phone number and no SMS code (see `kPhoneSmsCode`).
+  /// The number is reserved for this account, and the account stays on this
+  /// device: another device can't sign in with the same number. Throws
+  /// `phone-taken` when another account holds the number.
+  Future<void> signInWithPhoneNumber(String phoneNumber);
+
+  /// True for an account kept on this device only (a phone number with no
+  /// SMS check): signing out removes it for good and frees the number.
+  bool get signOutDeletesAccount => false;
+
+  /// This account may see the engine's best move in unrated games. Decided
+  /// from data the server keeps (the reserved or verified phone number),
+  /// not from anything the player can type.
+  bool get canSeeBestMove => false;
+
   Future<void> signOut();
   Future<void> updateDisplayName(String name);
 
@@ -162,6 +178,8 @@ class OfflineOnlineService extends OnlineService {
   Future<void> signInWithApple() async => _no();
   @override
   Future<PhoneVerification> startPhoneSignIn(String phone) async => _no();
+  @override
+  Future<void> signInWithPhoneNumber(String phone) async => _no();
   @override
   Future<void> signOut() async {}
   @override

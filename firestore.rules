@@ -154,6 +154,25 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
 
+    // ------------------------------------------------------ phone numbers
+    //
+    // Until SMS codes are on, a phone number signs in without a code: the
+    // device gets an anonymous account and reserves the number here, first
+    // come first served. Only the holder can read or free it, so nobody can
+    // look up who holds a number, and nobody can take a held one.
+
+    match /phones/{num} {
+      allow read: if signedIn()
+        && (resource == null || resource.data.uid == request.auth.uid);
+      allow create: if signedIn()
+        && request.auth.token.firebase.sign_in_provider == 'anonymous'
+        && num.matches('^998[1-9][0-9]{8}$')
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
     // ---------------------------------------------------- friend requests
 
     match /friendRequests/{id} {

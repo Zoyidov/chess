@@ -25,6 +25,33 @@ class OnlineStrings {
     en: 'Play without an account',
   );
   String get phoneTitle => _p(uz: 'TELEFON', ru: 'ТЕЛЕФОН', en: 'PHONE');
+  String get comingSoon => _p(uz: 'TEZ ORADA', ru: 'СКОРО', en: 'COMING SOON');
+  String get phoneSubtitleNoCode => _p(
+    uz: 'Raqamingizni yozing va kiring. Hozircha SMS kod kerak emas.',
+    ru: 'Введите номер и войдите. Код из SMS пока не нужен.',
+    en: 'Type your number and sign in. No SMS code is needed for now.',
+  );
+  String get phoneDeviceNote => _p(
+    uz: 'Bu akkaunt faqat shu qurilmada saqlanadi. Akkauntdan chiqsangiz yoki ilovani o‘chirsangiz, unga qaytib kira olmaysiz.',
+    ru: 'Этот аккаунт хранится только на этом устройстве. Если выйти из него или удалить приложение, вернуться в него не получится.',
+    en: 'This account lives on this device only. If you sign out or remove the app, you can’t get back into it.',
+  );
+  String get phoneSignInButton => _p(uz: 'KIRISH', ru: 'ВОЙТИ', en: 'SIGN IN');
+  String get signOutPhoneTitle => _p(
+    uz: 'Akkauntdan chiqasizmi?',
+    ru: 'Выйти из аккаунта?',
+    en: 'Sign out?',
+  );
+  String get signOutPhoneBody => _p(
+    uz: 'Telefon raqamli akkaunt faqat shu qurilmada saqlanadi. Chiqsangiz, u reyting, do‘stlar va progress bilan birga o‘chadi, raqam esa bo‘shaydi.',
+    ru: 'Аккаунт по номеру хранится только на этом устройстве. После выхода он удалится вместе с рейтингом, друзьями и прогрессом, а номер освободится.',
+    en: 'A phone account lives on this device only. Signing out deletes it with its rating, friends and progress, and frees the number.',
+  );
+  String get signOutAndDelete => _p(
+    uz: 'Chiqish va o‘chirish',
+    ru: 'Выйти и удалить',
+    en: 'Sign out and delete',
+  );
   String get phoneSubtitle => _p(
     uz: 'Raqamingizga SMS kod yuboramiz.',
     ru: 'Мы отправим SMS с кодом на ваш номер.',
@@ -227,7 +254,12 @@ class OnlineStrings {
       ru: 'Код устарел. Запросите новый.',
       en: 'The code expired. Ask for a new one.',
     ),
-    'operation-not-allowed' => _p(
+    'phone-taken' => _p(
+      uz: 'Bu raqam boshqa qurilmadagi akkauntga biriktirilgan.',
+      ru: 'Этот номер уже привязан к аккаунту на другом устройстве.',
+      en: 'This number belongs to an account on another device.',
+    ),
+    'operation-not-allowed' || 'admin-restricted-operation' => _p(
       uz: 'Bu kirish usuli hali yoqilmagan.',
       ru: 'Этот способ входа ещё не включён.',
       en: 'This sign-in method is not turned on yet.',

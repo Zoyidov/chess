@@ -8,6 +8,7 @@ import '../chess/chess_game.dart';
 import 'online_game_logic.dart';
 import 'online_models.dart';
 import 'online_service.dart';
+import 'phone_number.dart';
 
 /// [OnlineService] on Firebase Auth and Cloud Firestore.
 ///
@@ -40,6 +41,16 @@ class FirebaseOnlineService extends OnlineService {
   /// Name typed on the sign-up form, used when the profile is created.
   String? _pendingName;
 
+  /// Profile setup of the current sign-in, so a phone sign-in can wait
+  /// for it before it reserves the number.
+  Future<void>? _setup;
+  String? _setupUid;
+
+  /// Digits (`998...`) of this account's phone number: verified by an SMS
+  /// code, or reserved in `phones/{digits}` by this account.
+  String? _phone;
+  bool _phoneVerified = false;
+
   @override
   bool get isAvailable => true;
   @override
@@ -55,6 +66,8 @@ class FirebaseOnlineService extends OnlineService {
       _db.collection('games');
   CollectionReference<Map<String, dynamic>> get _queue =>
       _db.collection('queue');
+  CollectionReference<Map<String, dynamic>> get _phones =>
+      _db.collection('phones');
   CollectionReference<Map<String, dynamic>> get _requests =>
       _db.collection('friendRequests');
 
@@ -108,25 +121,35 @@ class FirebaseOnlineService extends OnlineService {
     _profileSub = null;
     _presenceTimer?.cancel();
     _profile = null;
+    _phone = null;
+    _phoneVerified = false;
     if (u == null) {
       _user = null;
+      _setup = null;
+      _setupUid = null;
       notifyListeners();
       return;
     }
-    _user = OnlineUser(
-      uid: u.uid,
-      displayName: u.displayName,
-      email: u.email,
-      phone: u.phoneNumber,
-      photoUrl: u.photoURL,
-    );
-    notifyListeners();
-    try {
-      await _ensureProfile(u);
-    } catch (e) {
-      debugPrint('Profile setup failed: $e');
+    if (u.phoneNumber != null) {
+      _phone = u.phoneNumber!.replaceAll(RegExp(r'[^0-9]'), '');
+      _phoneVerified = true;
     }
+    _setUser(u);
+    final Future<void> setup = _ensureProfile(u).catchError((Object e) {
+      debugPrint('Profile setup failed: $e');
+    });
+    _setup = setup;
+    _setupUid = u.uid;
+    await setup;
     if (_user?.uid != u.uid) return;
+    if (u.isAnonymous && _phone == null) {
+      try {
+        await _loadReservedPhone(u.uid);
+      } catch (e) {
+        debugPrint('Phone lookup failed: $e');
+      }
+      if (_user?.uid != u.uid) return;
+    }
     _profileSub = _users.doc(u.uid).snapshots().listen((s) {
       final Map<String, dynamic>? d = s.data();
       if (d == null) return;
@@ -139,6 +162,43 @@ class FirebaseOnlineService extends OnlineService {
       (_) => _touchPresence(),
     );
   }
+
+  void _setUser(User u) {
+    _user = OnlineUser(
+      uid: u.uid,
+      displayName: u.displayName,
+      email: u.email,
+      phone: _phone == null ? u.phoneNumber : formatUzPhone(_phone!),
+      photoUrl: u.photoURL,
+    );
+    notifyListeners();
+  }
+
+  /// A device-only phone account: its number, if `phones/{digits}` still
+  /// names this account.
+  Future<void> _loadReservedPhone(String uid) async {
+    final DocumentSnapshot<Map<String, dynamic>> acc = await _users
+        .doc(uid)
+        .collection('private')
+        .doc('account')
+        .get();
+    final String? digits = uzPhoneDigits('${acc.data()?['phone'] ?? ''}');
+    if (digits == null) return;
+    final DocumentSnapshot<Map<String, dynamic>> claim = await _phones
+        .doc(digits)
+        .get();
+    if (claim.data()?['uid'] != uid) return;
+    _phone = digits;
+    final User? u = _auth.currentUser;
+    if (u != null && u.uid == uid) _setUser(u);
+  }
+
+  @override
+  bool get signOutDeletesAccount =>
+      (_auth.currentUser?.isAnonymous ?? false) && _user != null;
+
+  @override
+  bool get canSeeBestMove => _user != null && _phone == kBestMovePhone;
 
   Future<void> _ensureProfile(User u) async {
     final DocumentReference<Map<String, dynamic>> ref = _users.doc(u.uid);
@@ -301,8 +361,73 @@ class FirebaseOnlineService extends OnlineService {
   );
 
   @override
+  Future<void> signInWithPhoneNumber(String phoneNumber) => _guard(() async {
+    final String? digits = uzPhoneDigits(phoneNumber);
+    if (digits == null) throw const OnlineException('invalid-phone-number');
+    User? u = _auth.currentUser;
+    if (u != null && !u.isAnonymous) throw const OnlineException('signed-in');
+    final bool fresh = u == null;
+    if (fresh) {
+      _pendingName = 'Player ${digits.substring(digits.length - 4)}';
+      u = (await _auth.signInAnonymously()).user;
+    }
+    if (u == null) throw const OnlineException('unknown');
+    final String uid = u.uid;
+    // Wait for the profile, so the number is reserved by a full account.
+    for (int i = 0; i < 100 && _setupUid != uid; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    await _setup;
+    final DocumentReference<Map<String, dynamic>> claim = _phones.doc(digits);
+    try {
+      await _db.runTransaction((tx) async {
+        // Another account's reservation can't be read: that is "taken".
+        final DocumentSnapshot<Map<String, dynamic>> s = await tx.get(claim);
+        if (s.exists && s.data()?['uid'] != uid) {
+          throw const OnlineException('phone-taken');
+        }
+        if (!s.exists) {
+          tx.set(claim, <String, dynamic>{
+            'uid': uid,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+        }
+        tx.set(_users.doc(uid).collection('private').doc('account'), {
+          'phone': '+$digits',
+        });
+      });
+    } catch (e) {
+      final OnlineException err =
+          e is FirebaseException && e.code == 'permission-denied'
+          ? const OnlineException('phone-taken')
+          : _map(e);
+      // A new device-only account that couldn't get its number is removed.
+      if (fresh) {
+        try {
+          await _removeAccount(uid);
+        } catch (e) {
+          debugPrint('Removing the unused account failed: $e');
+        }
+      }
+      throw err;
+    }
+    _phone = digits;
+    final User? now = _auth.currentUser;
+    if (now != null && now.uid == uid) _setUser(now);
+  });
+
+  @override
   Future<void> signOut() async {
     await cancelMatchmaking();
+    if (signOutDeletesAccount) {
+      // Nobody could sign back in to it: free the number and remove it.
+      try {
+        await _removeAccount(_uid);
+        return;
+      } catch (e) {
+        debugPrint('Removing the phone account failed: $e');
+      }
+    }
     await _auth.signOut();
   }
 
@@ -319,18 +444,35 @@ class FirebaseOnlineService extends OnlineService {
 
   @override
   Future<void> deleteAccount() => _guard(() async {
-    final String uid = _uid;
-    final String? code = _profile?.friendCode;
     await cancelMatchmaking();
+    await _removeAccount(_uid);
+  });
+
+  /// Deletes the player's data, their reserved number and the sign-in.
+  Future<void> _removeAccount(String uid) async {
+    String? code = _profile?.friendCode;
+    if (code == null || code.isEmpty) {
+      final DocumentSnapshot<Map<String, dynamic>> me = await _users
+          .doc(uid)
+          .get();
+      code = me.data()?['friendCode'] as String?;
+    }
+    final String? phone = _phoneVerified ? null : _phone;
     final WriteBatch b = _db.batch();
     b.delete(_users.doc(uid).collection('private').doc('progress'));
+    b.delete(_users.doc(uid).collection('private').doc('account'));
     if (code != null && code.isNotEmpty) {
       b.delete(_db.collection('friendCodes').doc(code));
     }
+    if (phone != null) b.delete(_phones.doc(phone));
     b.delete(_users.doc(uid));
     await b.commit();
-    await _auth.currentUser?.delete();
-  });
+    final User? u = _auth.currentUser;
+    if (u != null && u.uid == uid) {
+      await u.delete();
+      if (_auth.currentUser != null) await _auth.signOut();
+    }
+  }
 
   // ------------------------------------------------------------ progress
 
