@@ -1,5 +1,5 @@
 name: chess
-description: "Strategic Chess — Neo-Brutalist Chess Mobile App."
+description: "JS Chess: online chess with friends and AI."
 publish_to: 'none'
 version: 0.1.0+1
 

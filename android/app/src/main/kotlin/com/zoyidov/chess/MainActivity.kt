@@ -1,4 +1,4 @@
-package com.chess.uz.chess
+package com.zoyidov.chess
 
 import io.flutter.embedding.android.FlutterActivity
 

@@ -170,7 +170,7 @@ class _StrategicChessAppState extends State<StrategicChessApp> {
             builder: (context, _) {
               return MaterialApp(
                 navigatorKey: AppRuntime.navigatorKey,
-                title: 'Strategic Chess',
+                title: 'JS Chess',
                 debugShowCheckedModeBanner: false,
                 theme: AppTheme.light(),
                 darkTheme: AppTheme.dark(),

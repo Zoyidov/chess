@@ -34,7 +34,7 @@ class AppStrings {
   }
 
   // Brand & common
-  String get brandLine1 => 'STRATEGIC';
+  String get brandLine1 => 'JS';
   String get brandLine2 => 'CHESS';
   String get academyBrand1 => 'CHESS';
   String get academyBrand2 => 'ACADEMY';
@@ -93,9 +93,9 @@ class AppStrings {
   );
 
   String get welcomeTitle => _pick(
-    uz: 'STRATEGIC\nCHESSGA XUSH\nKELIBSIZ',
-    ru: 'ДОБРО ПОЖАЛОВАТЬ\nВ STRATEGIC\nCHESS',
-    en: 'WELCOME TO\nSTRATEGIC\nCHESS',
+    uz: 'JS CHESSGA\nXUSH\nKELIBSIZ',
+    ru: 'ДОБРО\nПОЖАЛОВАТЬ\nВ JS CHESS',
+    en: 'WELCOME\nTO\nJS CHESS',
   );
   String get playLearnCompete => _pick(
     uz: 'O‘YNA • O‘RGAN • BELLASH',
@@ -183,9 +183,9 @@ class AppStrings {
   String get createAccountCta =>
       _pick(uz: 'HISOB YARATISH', ru: 'СОЗДАТЬ АККАУНТ', en: 'CREATE ACCOUNT');
   String get createAccountSubtitle => _pick(
-    uz: 'Strategic Chessga qo‘shiling va bugunoq mahoratingizni oshiring.',
-    ru: 'Присоединяйтесь к Strategic Chess и развивайте навыки уже сегодня.',
-    en: 'Join Strategic Chess and start improving your skills today.',
+    uz: 'JS Chessga qo‘shiling va bugunoq mahoratingizni oshiring.',
+    ru: 'Присоединяйтесь к JS Chess и развивайте навыки уже сегодня.',
+    en: 'Join JS Chess and start improving your skills today.',
   );
   String get fullNameLabel =>
       _pick(uz: 'TO‘LIQ ISM', ru: 'ПОЛНОЕ ИМЯ', en: 'FULL NAME');

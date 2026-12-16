@@ -26,7 +26,7 @@
       "valueType": "STRING"
     },
     "android_store_url": {
-      "defaultValue": { "value": "https://play.google.com/store/apps/details?id=com.chess.uz.chess" },
+      "defaultValue": { "value": "https://play.google.com/store/apps/details?id=com.zoyidov.chess" },
       "description": "Opened when Google Play's own update screen isn't available.",
       "valueType": "STRING"
     },

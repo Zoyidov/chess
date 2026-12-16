@@ -7,7 +7,7 @@ plugins {
 }
 
 android {
-    namespace = "com.chess.uz.chess"
+    namespace = "com.zoyidov.chess"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -20,7 +20,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.chess.uz.chess"
+        applicationId = "com.zoyidov.chess"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         // Firebase needs Android 6.0 (API 23) or newer.
