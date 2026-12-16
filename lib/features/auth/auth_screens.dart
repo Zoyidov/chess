@@ -526,9 +526,18 @@ class _PhoneField extends StatelessWidget {
               style: big,
               cursorColor: p.textPrimary,
               decoration: InputDecoration(
+                // The container draws the frame. The theme sets each of these
+                // borders, so `border` alone would not turn them off.
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                filled: false,
                 isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 14,
+                ),
                 hintText: '90 123 45 67',
                 hintStyle: big.copyWith(color: p.textMuted),
               ),
