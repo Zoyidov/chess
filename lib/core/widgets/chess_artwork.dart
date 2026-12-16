@@ -681,64 +681,109 @@ class _ChessBoardWidgetState extends State<ChessBoardWidget>
       ),
     );
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (widget.showCoordinates)
-          fileRow(const EdgeInsets.only(left: 16, bottom: 4)),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            if (widget.showCoordinates)
+    const double rankGutter = 16;
+    const double fileRowHeight = 17;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final bool coords = widget.showCoordinates;
+        double side = constraints.maxWidth - (coords ? rankGutter : 0);
+        if (constraints.maxHeight.isFinite) {
+          side = math.min(
+            side,
+            constraints.maxHeight - (coords ? fileRowHeight * 2 : 0),
+          );
+        }
+        side = math.max(0, side);
+        final Widget board = Container(
+          key: const ValueKey('board-surface'),
+          width: side,
+          height: side,
+          decoration: BoxDecoration(
+            border: Border.all(color: p.strongBorder, width: 1.5),
+            boxShadow: const <BoxShadow>[
+              BoxShadow(
+                color: Color(0x33000000),
+                blurRadius: 14,
+                offset: Offset(0, 6),
+              ),
+            ],
+          ),
+          child: LayoutBuilder(
+            builder: (context, inner) => _buildBoard(inner.maxWidth),
+          ),
+        );
+        if (!coords) {
+          return Align(
+            alignment: Alignment.topCenter,
+            heightFactor: 1,
+            child: board,
+          );
+        }
+        // The rank numbers take exactly the board's height, so each number
+        // sits beside its own row at every size.
+        return Align(
+          alignment: Alignment.topCenter,
+          heightFactor: 1,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
               SizedBox(
-                width: 16,
-                child: AspectRatio(
-                  aspectRatio: 1 / 8,
-                  child: Column(
-                    children: List.generate(8, (row) {
-                      return Expanded(
-                        child: Center(
-                          child: Text(
-                            '${widget.flipped ? row + 1 : 8 - row}',
-                            style: AppTypography.body(
-                              size: 9,
-                              weight: 600,
-                              color: p.textSecondary,
+                width: side + rankGutter,
+                height: fileRowHeight,
+                child: fileRow(
+                  const EdgeInsets.only(
+                    left: rankGutter + 1.5,
+                    right: 1.5,
+                    bottom: 4,
+                  ),
+                ),
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    key: const ValueKey('board-ranks'),
+                    width: rankGutter,
+                    height: side,
+                    child: Padding(
+                      // Match the board's border so labels centre on squares.
+                      padding: const EdgeInsets.symmetric(vertical: 1.5),
+                      child: Column(
+                        children: List.generate(8, (row) {
+                          return Expanded(
+                            child: Center(
+                              child: Text(
+                                '${widget.flipped ? row + 1 : 8 - row}',
+                                style: AppTypography.body(
+                                  size: 9,
+                                  weight: 600,
+                                  color: p.textSecondary,
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                      );
-                    }),
-                  ),
-                ),
-              ),
-            Expanded(
-              child: AspectRatio(
-                aspectRatio: 1,
-                child: Container(
-                  key: const ValueKey('board-surface'),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: p.strongBorder, width: 1.5),
-                    boxShadow: const <BoxShadow>[
-                      BoxShadow(
-                        color: Color(0x33000000),
-                        blurRadius: 14,
-                        offset: Offset(0, 6),
+                          );
+                        }),
                       ),
-                    ],
+                    ),
                   ),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) =>
-                        _buildBoard(constraints.maxWidth),
+                  board,
+                ],
+              ),
+              SizedBox(
+                width: side + rankGutter,
+                height: fileRowHeight,
+                child: fileRow(
+                  const EdgeInsets.only(
+                    left: rankGutter + 1.5,
+                    right: 1.5,
+                    top: 4,
                   ),
                 ),
               ),
-            ),
-          ],
-        ),
-        if (widget.showCoordinates)
-          fileRow(const EdgeInsets.only(left: 16, top: 4)),
-      ],
+            ],
+          ),
+        );
+      },
     );
   }
 
