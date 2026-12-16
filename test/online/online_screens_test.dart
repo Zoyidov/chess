@@ -190,8 +190,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Carol'), findsOneWidget);
 
+    // The account lives on the profile itself, not inside settings.
     await tester.pumpWidget(host(alice, const SettingsScreen()));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('sign-out')), findsNothing);
+    await tester.pumpWidget(host(alice, const Scaffold(body: ProfileScreen())));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('account-card')), findsOneWidget);
     await tester.ensureVisible(find.byKey(const ValueKey('sign-out')));
     await tester.tap(find.byKey(const ValueKey('sign-out')));
     await tester.pumpAndSettle();

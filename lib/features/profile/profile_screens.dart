@@ -17,7 +17,9 @@ import '../../core/widgets/chess_artwork.dart';
 import '../auth/auth_screens.dart';
 import '../online/friends_screen.dart';
 import '../online/online_history_screen.dart';
+import '../online/play_friend_screen.dart';
 import '../onboarding/splash_screen.dart';
+import 'edit_name_sheet.dart';
 
 /// Slide 10 — Screen 28: Profile with the player's real rating and stats.
 class ProfileScreen extends StatelessWidget {
@@ -158,6 +160,13 @@ class ProfileScreen extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 12),
+
+                  // The account, out in the open: friends, playing a
+                  // friend and signing out.
+                  if (me != null) ...[
+                    _AccountCard(me: me, user: svc.user),
+                    const SizedBox(height: 12),
+                  ],
 
                   // Dark RATING card
                   BrutalistCard(
@@ -503,10 +512,15 @@ class _StyleBar extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                label,
-                style: AppTypography.body(size: 10.5, color: p.textPrimary),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.body(size: 10.5, color: p.textPrimary),
+                ),
               ),
+              const SizedBox(width: 6),
               Text(
                 '${(pct * 100).round()}%',
                 style: AppTypography.body(
@@ -1004,11 +1018,6 @@ class SettingsScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 6),
-                      _ActionRow(
-                        icon: Icons.person_outline,
-                        label: o.editName,
-                        onTap: () => showEditNameDialog(context, me),
-                      ),
                       if (user.email != null)
                         _ActionRow(
                           icon: Icons.lock_outline,
@@ -1024,33 +1033,6 @@ class SettingsScreen extends StatelessWidget {
                             }
                           },
                         ),
-                      _ActionRow(
-                        icon: Icons.people_outline,
-                        label: o.friends,
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const FriendsScreen(),
-                          ),
-                        ),
-                      ),
-                      _ActionRow(
-                        key: const ValueKey('sign-out'),
-                        icon: Icons.logout,
-                        label: s.logOut,
-                        textColor: p.negative,
-                        showChevron: false,
-                        onTap: () async {
-                          await AppRuntime.push?.beforeSignOut();
-                          await svc.signOut();
-                          if (!context.mounted) return;
-                          Navigator.of(context).pushAndRemoveUntil(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const SignInScreen(),
-                            ),
-                            (route) => false,
-                          );
-                        },
-                      ),
                       _ActionRow(
                         key: const ValueKey('delete-account'),
                         icon: Icons.delete_outline,
@@ -1149,6 +1131,163 @@ class _SwitchRow extends StatelessWidget {
   }
 }
 
+/// Who is signed in, with the account's everyday actions.
+class _AccountCard extends StatelessWidget {
+  const _AccountCard({required this.me, required this.user});
+
+  final PlayerProfile me;
+  final OnlineUser? user;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final s = context.strings;
+    final o = s.online;
+    final OnlineService svc = OnlineScope.read(context);
+    void open(Widget screen) =>
+        Navigator.of(context)
+            .push(MaterialPageRoute<void>(builder: (_) => screen));
+
+    return BrutalistCard(
+      key: const ValueKey('account-card'),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  o.myAccount,
+                  style: AppTypography.body(
+                    size: 10,
+                    weight: 700,
+                    letterSpacing: 0.9,
+                    color: p.textSecondary,
+                  ),
+                ),
+              ),
+              if ((user?.email ?? user?.phone) != null)
+                Flexible(
+                  child: Text(
+                    user?.email ?? user?.phone ?? '',
+                    key: const ValueKey('account-login'),
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.body(
+                      size: 10.5,
+                      color: p.textSecondary,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              _AccountTile(
+                key: const ValueKey('account-play-friend'),
+                icon: Icons.people_alt,
+                label: o.playFriendTitle,
+                filled: true,
+                onTap: () => open(const PlayFriendScreen()),
+              ),
+              const SizedBox(width: 8),
+              _AccountTile(
+                key: const ValueKey('account-friends'),
+                icon: Icons.person_add_alt,
+                label: o.friends,
+                onTap: () => open(const FriendsScreen()),
+              ),
+              const SizedBox(width: 8),
+              _AccountTile(
+                key: const ValueKey('account-edit-name'),
+                icon: Icons.edit_outlined,
+                label: o.editName,
+                onTap: () => showEditNameDialog(context, me),
+              ),
+              const SizedBox(width: 8),
+              _AccountTile(
+                key: const ValueKey('sign-out'),
+                icon: Icons.logout,
+                label: s.logOut,
+                color: p.negative,
+                onTap: () async {
+                  await AppRuntime.push?.beforeSignOut();
+                  await svc.signOut();
+                  if (!context.mounted) return;
+                  Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const SignInScreen(),
+                    ),
+                    (route) => false,
+                  );
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AccountTile extends StatelessWidget {
+  const _AccountTile({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.filled = false,
+    this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool filled;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final Color fg = filled ? p.invertedText : (color ?? p.textPrimary);
+    return Expanded(
+      child: Material(
+        color: filled ? p.invertedFill : Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            height: 68,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            decoration: BoxDecoration(
+              border: Border.all(color: filled ? p.invertedFill : p.border),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 20, color: fg),
+                const SizedBox(height: 5),
+                Text(
+                  label,
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.body(
+                    size: 9.5,
+                    weight: 600,
+                    height: 1.1,
+                    color: fg,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ActionRow extends StatelessWidget {
   const _ActionRow({
     super.key,
@@ -1200,47 +1339,5 @@ class _ActionRow extends StatelessWidget {
 }
 
 /// Lets the player change the name other players see.
-Future<void> showEditNameDialog(BuildContext context, PlayerProfile me) async {
-  final OnlineStrings o = context.strings.online;
-  final TextEditingController ctrl = TextEditingController(
-    text: me.displayName,
-  );
-  final String? name = await showDialog<String>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(o.editName),
-      content: TextField(
-        key: const ValueKey('name-field'),
-        controller: ctrl,
-        autofocus: true,
-        maxLength: 24,
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(),
-          child: Text(o.cancel),
-        ),
-        FilledButton(
-          key: const ValueKey('save-name'),
-          onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
-          child: Text(o.save),
-        ),
-      ],
-    ),
-  );
-  ctrl.dispose();
-  if (name == null || !context.mounted) return;
-  if (name.isEmpty) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(o.nameRequired)));
-    return;
-  }
-  try {
-    await OnlineScope.read(context).updateDisplayName(name);
-  } on OnlineException catch (e) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(o.error(e.code))));
-    }
-  }
-}
+Future<void> showEditNameDialog(BuildContext context, PlayerProfile me) =>
+    showEditNameSheet(context, me);

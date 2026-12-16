@@ -293,6 +293,87 @@ describe('challenges', () => {
   });
 });
 
+describe('game codes', () => {
+  const room = (uid) => ({
+    uid, name: uid, tcKey: '5+0', baseMs: 300000, incMs: 0, open: true,
+    gameId: null, createdAt: ts(),
+  });
+
+  test('a friend joins a game by its short code', async () => {
+    await seedUsers('alice', 'bob');
+    await assertSucceeds(db('bob').doc('rooms/K7QD').set(room('bob')));
+    await assertSucceeds(db('alice').doc('rooms/K7QD').get());
+    const f = db('alice');
+    await assertSucceeds(
+      f.runTransaction(async (tx) => {
+        tx.set(f.doc('games/r1'), {
+          ...newGame({ white: 'alice', black: 'bob', createdBy: 'alice', rated: false }),
+          room: 'K7QD',
+        });
+        tx.update(f.doc('rooms/K7QD'), { open: false, gameId: 'r1' });
+      }),
+    );
+    await assertSucceeds(db('bob').doc('games/r1').get());
+    await assertFails(db('alice').doc('rooms/K7QD').delete());
+    await assertSucceeds(db('bob').doc('rooms/K7QD').delete());
+  });
+
+  test('codes are short, owned and joined only once', async () => {
+    await seedUsers('alice', 'bob', 'carol');
+    await assertFails(db('bob').doc('rooms/K7QDX2').set(room('bob')));
+    await assertFails(db('bob').doc('rooms/K7Q0').set(room('bob')));
+    await assertFails(db('bob').doc('rooms/K7QD').set(room('alice')));
+    await assertSucceeds(db('bob').doc('rooms/K7QD').set(room('bob')));
+    // Someone else can't take over a fresh code.
+    await assertFails(db('carol').doc('rooms/K7QD').set(room('carol')));
+    // A rated game, or a game without the room, is refused.
+    const f = db('alice');
+    await assertFails(
+      f.runTransaction(async (tx) => {
+        tx.set(f.doc('games/r2'), {
+          ...newGame({ white: 'alice', black: 'bob', createdBy: 'alice', rated: true }),
+          room: 'K7QD',
+        });
+        tx.update(f.doc('rooms/K7QD'), { open: false, gameId: 'r2' });
+      }),
+    );
+    await assertFails(
+      db('alice').doc('rooms/K7QD').update({ open: false, gameId: 'nothing' }),
+    );
+    await assertSucceeds(
+      f.runTransaction(async (tx) => {
+        tx.set(f.doc('games/r3'), {
+          ...newGame({ white: 'alice', black: 'bob', createdBy: 'alice', rated: false }),
+          room: 'K7QD',
+        });
+        tx.update(f.doc('rooms/K7QD'), { open: false, gameId: 'r3' });
+      }),
+    );
+    // Closed now: carol can't join too.
+    const c = db('carol');
+    await assertFails(
+      c.runTransaction(async (tx) => {
+        tx.set(c.doc('games/r4'), {
+          ...newGame({ white: 'carol', black: 'bob', createdBy: 'carol', rated: false }),
+          room: 'K7QD',
+        });
+        tx.update(c.doc('rooms/K7QD'), { open: false, gameId: 'r4' });
+      }),
+    );
+  });
+
+  test('an hour-old code can be reused by someone else', async () => {
+    await seedUsers('bob', 'carol');
+    await seed((f) =>
+      f.doc('rooms/K7QD').set({
+        ...room('bob'),
+        createdAt: Timestamp.fromMillis(Date.now() - 2 * 3600 * 1000),
+      }),
+    );
+    await assertSucceeds(db('carol').doc('rooms/K7QD').set(room('carol')));
+  });
+});
+
 describe('moves and clocks', () => {
   test('players alternate; only the side to move can move', async () => {
     await seedUsers('alice', 'bob');

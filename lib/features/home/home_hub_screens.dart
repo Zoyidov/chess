@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/chess/chess_engine.dart';
 import '../../core/chess/puzzles.dart';
+import '../../core/localization/online_strings.dart';
 import '../../core/localization/stats_strings.dart';
 import '../../core/online/online_models.dart';
 import '../../core/online/online_service.dart';
@@ -20,6 +21,7 @@ import '../match/match_setup_screens.dart';
 import '../puzzles/puzzle_screens.dart';
 import '../online/online_history_screen.dart';
 import '../online/online_lobby_screen.dart';
+import '../online/play_friend_screen.dart';
 import '../social/social_screens.dart';
 import '../stats/stats_widgets.dart';
 
@@ -83,6 +85,15 @@ class DashboardScreen extends StatelessWidget {
                       child: const Padding(
                         padding: EdgeInsets.all(6),
                         child: BrutalistGridIcon(),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    InkWell(
+                      key: const ValueKey('dashboard-profile'),
+                      onTap: () => settings.setMainTabIndex(4),
+                      child: PlayerAvatar(
+                        initials: online.profile?.initials ?? '?',
+                        size: 34,
                       ),
                     ),
                   ],
@@ -163,6 +174,10 @@ class DashboardScreen extends StatelessWidget {
             ),
             const SizedBox(height: 14),
 
+            // Playing a friend is the first thing on the page.
+            _PlayCard(),
+            const SizedBox(height: 12),
+
             // Rating card: the online rating, today's change and the last
             // 30 days. Guests are asked to sign in.
             BrutalistCard(
@@ -203,16 +218,20 @@ class DashboardScreen extends StatelessWidget {
                             ),
                             if (rating != null) ...[
                               const SizedBox(width: 6),
-                              Text(
-                                '${today > 0 ? '+' : ''}$today ${s.stats.ratingToday}',
-                                style: AppTypography.body(
-                                  size: 12,
-                                  weight: 700,
-                                  color: today > 0
-                                      ? p.positive
-                                      : today < 0
-                                      ? p.negative
-                                      : p.heroTextSecondary,
+                              Flexible(
+                                child: Text(
+                                  '${today > 0 ? '+' : ''}$today ${s.stats.ratingToday}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.body(
+                                    size: 12,
+                                    weight: 700,
+                                    color: today > 0
+                                        ? p.positive
+                                        : today < 0
+                                        ? p.negative
+                                        : p.heroTextSecondary,
+                                  ),
                                 ),
                               ),
                             ],
@@ -401,6 +420,93 @@ class DashboardScreen extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The quickest ways into a game: a friend by code, the AI, or online.
+class _PlayCard extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final o = context.strings.online;
+    void open(Widget screen) =>
+        Navigator.of(context)
+            .push(MaterialPageRoute<void>(builder: (_) => screen));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        BrutalistCard(
+          key: const ValueKey('dashboard-play-friend'),
+          strongBorder: true,
+          padding: const EdgeInsets.all(14),
+          onTap: () => open(const PlayFriendScreen()),
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                color: p.invertedFill,
+                alignment: Alignment.center,
+                child: Icon(Icons.people_alt, color: p.invertedText, size: 24),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      o.playFriendHome,
+                      style: AppTypography.display(
+                        size: 19,
+                        color: p.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      o.playFriendHomeDesc,
+                      style: AppTypography.body(
+                        size: 11,
+                        color: p.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.arrow_forward, size: 20, color: p.textPrimary),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: BrutalistButton(
+                key: const ValueKey('dashboard-play-ai'),
+                label: o.playAi,
+                outlined: true,
+                height: 42,
+                showArrow: false,
+                trailingIcon: Icons.smart_toy_outlined,
+                onPressed: () => open(const AiDifficultyScreen()),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: BrutalistButton(
+                key: const ValueKey('dashboard-play-online'),
+                label: o.playOnline,
+                outlined: true,
+                height: 42,
+                showArrow: false,
+                trailingIcon: Icons.language,
+                onPressed: () => open(const OnlineLobbyScreen()),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

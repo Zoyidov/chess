@@ -28,8 +28,10 @@ Map<String, dynamic> newGameData({
   required String createdBy,
   required bool rated,
   String? invitee,
+  String? room,
 }) {
   return <String, dynamic>{
+    if (room != null) 'room': room,
     'white': white.uid,
     'black': black.uid,
     'players': <String>[white.uid, black.uid],
@@ -196,6 +198,24 @@ String newFriendCode([math.Random? random]) {
     ),
   );
 }
+
+/// Length of the code a player shares to start a game with a friend.
+const int kRoomCodeLength = 4;
+
+/// A short game code, from the same easy-to-read letters as friend codes.
+String newRoomCode([math.Random? random]) {
+  final math.Random r = random ?? math.Random.secure();
+  return String.fromCharCodes(
+    List<int>.generate(
+      kRoomCodeLength,
+      (_) => _codeAlphabet.codeUnitAt(r.nextInt(_codeAlphabet.length)),
+    ),
+  );
+}
+
+/// Upper-cases a typed code and drops anything that can't be in one.
+String normalizeRoomCode(String input) =>
+    input.toUpperCase().split('').where(_codeAlphabet.contains).join();
 
 String normalizeFriendCode(String input) =>
     input.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');

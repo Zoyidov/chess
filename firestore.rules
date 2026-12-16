@@ -175,6 +175,50 @@ service cloud.firestore {
             || resource.data.to == request.auth.uid);
     }
 
+    // --------------------------------------------------------- game codes
+
+    // A short code one player shares so a friend can join their game.
+    match /rooms/{code} {
+      allow read: if signedIn();
+      allow create: if newRoom(code);
+      // The owner reopens their code, or anyone takes over a code left
+      // for more than an hour.
+      allow update: if (newRoom(code)
+          && (resource.data.uid == request.auth.uid
+              || resource.data.createdAt < request.time - duration.value(1, 'h')))
+        || joinRoom(code);
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+
+      function newRoom(code) {
+        let d = request.resource.data;
+        return signedIn()
+          && code.matches('^[A-HJ-NP-Z2-9]{4}$')
+          && d.keys().hasOnly([
+            'uid', 'name', 'tcKey', 'baseMs', 'incMs', 'open', 'gameId',
+            'createdAt'])
+          && d.uid == request.auth.uid
+          && nameOk(d.name)
+          && d.tcKey is string
+          && d.baseMs is int && d.incMs is int
+          && d.open == true && d.gameId == null
+          && d.createdAt == request.time;
+      }
+
+      // Another player closes the room with the game they just made in it.
+      function joinRoom(code) {
+        let d = request.resource.data;
+        let g = getAfter(/databases/$(database)/documents/games/$(d.gameId)).data;
+        return signedIn()
+          && resource.data.uid != request.auth.uid
+          && d.diff(resource.data).affectedKeys().hasOnly(['open', 'gameId'])
+          && resource.data.open == true && resource.data.gameId == null
+          && d.open == false && d.gameId is string
+          && g.room == code
+          && g.createdBy == request.auth.uid
+          && resource.data.uid in g.players;
+      }
+    }
+
     // -------------------------------------------------------- matchmaking
 
     match /queue/{uid} {
@@ -235,7 +279,7 @@ service cloud.firestore {
             'whiteRating', 'blackRating', 'baseMs', 'incMs', 'tcKey',
             'status', 'createdBy', 'invitee', 'moves', 'whiteMs', 'blackMs',
             'lastMoveAt', 'drawOffer', 'result', 'reason', 'winner', 'rated',
-            'deltas', 'ratingDone', 'createdAt', 'finishedAt'])
+            'deltas', 'ratingDone', 'createdAt', 'finishedAt', 'room'])
           && d.createdBy == me
           && (d.white == me || d.black == me)
           && d.white != d.black
@@ -266,6 +310,14 @@ service cloud.firestore {
             // Challenge to someone who has me on their friends list.
             || (d.status == 'pending' && d.invitee == opp
               && exists(/databases/$(database)/documents/users/$(opp)/friends/$(me)))
+            // Game code: I join the open room the opponent made, and close
+            // it with this game's id in the same transaction.
+            || (d.status == 'active' && d.invitee == null && d.rated == false
+              && d.room is string
+              && get(/databases/$(database)/documents/rooms/$(d.room)).data.uid == opp
+              && get(/databases/$(database)/documents/rooms/$(d.room)).data.open == true
+              && get(/databases/$(database)/documents/rooms/$(d.room)).data.tcKey == d.tcKey
+              && getAfter(/databases/$(database)/documents/rooms/$(d.room)).data.gameId == gid)
           );
       }
 
@@ -289,7 +341,7 @@ service cloud.firestore {
         return !keys.hasAny([
             'white', 'black', 'players', 'whiteName', 'blackName',
             'whiteRating', 'blackRating', 'baseMs', 'incMs', 'tcKey',
-            'createdBy', 'invitee', 'rated', 'deltas', 'createdAt'])
+            'createdBy', 'invitee', 'rated', 'deltas', 'createdAt', 'room'])
           && (o.status == 'active' ? activeUpdate(o, d, me, keys)
             : o.status == 'pending' ? pendingUpdate(o, d, me, keys)
             : o.status == 'finished' ? markRated(o, d, me, keys)

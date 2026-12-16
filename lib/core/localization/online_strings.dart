@@ -67,6 +67,101 @@ class OnlineStrings {
     ru: 'Введите имя.',
     en: 'Enter your name.',
   );
+  String get editNameHint => _p(
+    uz: 'Boshqa o‘yinchilar sizni shu ism bilan ko‘radi.',
+    ru: 'Под этим именем вас увидят другие игроки.',
+    en: 'Other players see you by this name.',
+  );
+  String get nameLabel => _p(uz: 'ISM', ru: 'ИМЯ', en: 'NAME');
+  String get namePlaceholder => _p(
+    uz: 'Masalan, Nurmuxammad',
+    ru: 'Например, Алишер',
+    en: 'For example, Alex',
+  );
+  String nameTooShort(int min) => _p(
+    uz: 'Kamida $min ta belgi yozing.',
+    ru: 'Минимум $min символа.',
+    en: 'Use at least $min characters.',
+  );
+  String nameTooLong(int max) => _p(
+    uz: 'Ko‘pi bilan $max ta belgi.',
+    ru: 'Не больше $max символов.',
+    en: 'Use at most $max characters.',
+  );
+  String get nameBadChars => _p(
+    uz: 'Faqat harf, raqam, probel, nuqta, _ va - ishlatsa bo‘ladi.',
+    ru: 'Можно буквы, цифры, пробел, точку, _ и -.',
+    en: 'Use letters, numbers, spaces, dots, _ and - only.',
+  );
+  String get nameUnchanged => _p(
+    uz: 'Bu hozirgi ismingiz.',
+    ru: 'Это ваше текущее имя.',
+    en: 'That is already your name.',
+  );
+  String get nameSaved =>
+      _p(uz: 'Ism saqlandi.', ru: 'Имя сохранено.', en: 'Name saved.');
+  // ------------------------------------------------------- game codes
+  String get playFriendTitle =>
+      _p(uz: 'DO‘ST BILAN', ru: 'С ДРУГОМ', en: 'WITH A FRIEND');
+  String get createGame =>
+      _p(uz: 'O‘YIN YARATISH', ru: 'СОЗДАТЬ ИГРУ', en: 'CREATE A GAME');
+  String get createGameDesc => _p(
+    uz: 'Kod oling va uni do‘stingizga yuboring.',
+    ru: 'Получите код и отправьте его другу.',
+    en: 'Get a code and send it to your friend.',
+  );
+  String get getCode =>
+      _p(uz: 'Kod olish', ru: 'Получить код', en: 'Get a code');
+  String get joinGame =>
+      _p(uz: 'KOD BILAN KIRISH', ru: 'ВОЙТИ ПО КОДУ', en: 'JOIN WITH A CODE');
+  String get joinGameDesc => _p(
+    uz: 'Do‘stingiz yuborgan 4 belgili kodni yozing.',
+    ru: 'Введите 4-значный код от друга.',
+    en: 'Type the 4-letter code your friend sent.',
+  );
+  String get join => _p(uz: 'Kirish', ru: 'Войти', en: 'Join');
+  String get gameCode => _p(uz: 'O‘YIN KODI', ru: 'КОД ИГРЫ', en: 'GAME CODE');
+  String get waitingForFriend => _p(
+    uz: 'Do‘stingiz kodni kiritishini kutyapmiz…',
+    ru: 'Ждём, пока друг введёт код…',
+    en: 'Waiting for your friend to enter the code…',
+  );
+  String get copyCode => _p(uz: 'Nusxalash', ru: 'Копировать', en: 'Copy');
+  String get shareCode => _p(uz: 'Yuborish', ru: 'Отправить', en: 'Send');
+  String shareCodeText(String code) => _p(
+    uz: 'Keling, shaxmat o‘ynaymiz! Ilovada «Do‘st bilan» bo‘limiga kirib, $code kodini yozing.',
+    ru: 'Давай сыграем в шахматы! Открой «С другом» в приложении и введи код $code.',
+    en: 'Let’s play chess! Open “With a friend” in the app and enter the code $code.',
+  );
+  String get cancelGame => _p(uz: 'Bekor qilish', ru: 'Отменить', en: 'Cancel');
+  String get noGameWithCode => _p(
+    uz: 'Bu kod bilan o‘yin topilmadi.',
+    ru: 'Игра с таким кодом не найдена.',
+    en: 'No game has that code.',
+  );
+  String get otherWays =>
+      _p(uz: 'BOSHQA USULLAR', ru: 'ДРУГИЕ СПОСОБЫ', en: 'OTHER WAYS');
+  String get myFriendsList => _p(
+    uz: 'Do‘stlar ro‘yxatidan chaqirish',
+    ru: 'Позвать из списка друзей',
+    en: 'Challenge someone on your friends list',
+  );
+  String get onePhone => _p(
+    uz: 'Bitta telefonda o‘ynash',
+    ru: 'Играть на одном телефоне',
+    en: 'Play on one phone',
+  );
+  String get playFriendHome =>
+      _p(uz: 'DO‘ST BILAN O‘YNASH', ru: 'ИГРАТЬ С ДРУГОМ', en: 'PLAY A FRIEND');
+  String get playFriendHomeDesc => _p(
+    uz: '4 belgili kodni yuboring, do‘stingiz darhol qo‘shiladi.',
+    ru: 'Отправьте 4-значный код, и друг сразу присоединится.',
+    en: 'Send a 4-letter code and your friend joins right away.',
+  );
+  String get playAi => _p(uz: 'AI bilan', ru: 'С ИИ', en: 'Vs AI');
+  String get playOnline => _p(uz: 'Onlayn', ru: 'Онлайн', en: 'Online');
+  String get myAccount =>
+      _p(uz: 'MENING AKKAUNTIM', ru: 'МОЙ АККАУНТ', en: 'MY ACCOUNT');
   String get acceptTermsFirst => _p(
     uz: 'Avval shartlarga rozilik bering.',
     ru: 'Сначала примите условия.',
@@ -149,6 +244,16 @@ class OnlineStrings {
       uz: 'Kirish bekor qilindi.',
       ru: 'Вход отменён.',
       en: 'Sign-in was cancelled.',
+    ),
+    'room-closed' => _p(
+      uz: 'Bu o‘yin boshlanib bo‘lgan yoki yopilgan.',
+      ru: 'Эта игра уже началась или закрыта.',
+      en: 'That game has already started or was closed.',
+    ),
+    'bad-name' => _p(
+      uz: 'Ism 1 dan 24 tagacha belgidan iborat bo‘lsin.',
+      ru: 'Имя должно быть от 1 до 24 символов.',
+      en: 'The name must be 1 to 24 characters.',
     ),
     'network' || 'network-request-failed' => _p(
       uz: 'Internet aloqasini tekshiring.',

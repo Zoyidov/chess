@@ -20,6 +20,7 @@ class MemoryOnlineBackend {
   final Map<String, FriendRequest> requests = {};
   final Map<String, Map<String, dynamic>> games = {};
   final Map<String, Map<String, dynamic>> queue = {};
+  final Map<String, Map<String, dynamic>> rooms = {};
   final Map<String, Set<String>> devices = {};
   final Map<String, String> passwords = {};
   int _ids = 0;
@@ -436,6 +437,66 @@ class MemoryOnlineService extends OnlineService {
     );
     backend.changed();
     return id;
+  }
+
+  @override
+  Future<String> createRoom(TimeControl tc) async {
+    final String uid = _uid;
+    String code;
+    do {
+      code = newRoomCode();
+    } while (backend.rooms[code] != null && backend.rooms[code]!['uid'] != uid);
+    backend.rooms[code] = <String, dynamic>{
+      'uid': uid,
+      'baseMs': tc.baseMs,
+      'incMs': tc.incMs,
+      'open': true,
+      'gameId': null,
+    };
+    backend.changed();
+    return code;
+  }
+
+  @override
+  Stream<String?> watchRoom(String code) =>
+      _watch(() => backend.rooms[code]?['gameId'] as String?);
+
+  @override
+  Future<String> joinRoom(String code) async {
+    final String uid = _uid;
+    final Map<String, dynamic>? room = backend.rooms[normalizeRoomCode(code)];
+    if (room == null) throw const OnlineException('not-found');
+    if (room['uid'] == uid) throw const OnlineException('self');
+    if (room['open'] != true) throw const OnlineException('room-closed');
+    final (PlayerProfile w, PlayerProfile b) = assignColors(
+      backend.profile(uid)!,
+      backend.profile(room['uid'] as String)!,
+    );
+    final String id = backend.newId();
+    backend.games[id] = backend.resolve(
+      newGameData(
+        white: w,
+        black: b,
+        tc: TimeControl.fromMs(room['baseMs'] as int, room['incMs'] as int),
+        createdBy: uid,
+        rated: false,
+        room: normalizeRoomCode(code),
+      ),
+    );
+    room['open'] = false;
+    room['gameId'] = id;
+    backend.changed();
+    return id;
+  }
+
+  @override
+  Future<void> closeRoom(String code) async {
+    // Like a real server call, this never runs inside another change event.
+    await Future<void>.delayed(Duration.zero);
+    if (backend.rooms[code]?['uid'] == _user?.uid) {
+      backend.rooms.remove(code);
+      backend.changed();
+    }
   }
 
   @override

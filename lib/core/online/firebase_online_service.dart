@@ -795,6 +795,103 @@ class FirebaseOnlineService extends OnlineService {
   Future<void> declineChallenge(OnlineGameData game) =>
       _update(game, declineChallengeUpdate());
 
+  // ---------------------------------------------------------- game codes
+
+  CollectionReference<Map<String, dynamic>> get _rooms =>
+      _db.collection('rooms');
+
+  @override
+  Future<String> createRoom(TimeControl tc) => _guard(() async {
+    final String uid = _uid;
+    final PlayerProfile me = await _requireProfile(uid);
+    final DateTime staleBefore = serverNow().subtract(const Duration(hours: 1));
+    for (int attempt = 0; attempt < 8; attempt++) {
+      final String code = newRoomCode();
+      final DocumentReference<Map<String, dynamic>> ref = _rooms.doc(code);
+      try {
+        await _db.runTransaction((tx) async {
+          final DocumentSnapshot<Map<String, dynamic>> old = await tx.get(ref);
+          final Map<String, dynamic>? d = old.data();
+          if (d != null && d['uid'] != uid) {
+            final DateTime? at = _date(d['createdAt']);
+            if (at == null || at.isAfter(staleBefore)) {
+              throw const OnlineException('code-taken');
+            }
+          }
+          tx.set(ref, <String, dynamic>{
+            'uid': uid,
+            'name': me.displayName,
+            'tcKey': tc.key,
+            'baseMs': tc.baseMs,
+            'incMs': tc.incMs,
+            'open': true,
+            'gameId': null,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+        });
+        return code;
+      } on OnlineException catch (e) {
+        if (e.code != 'code-taken') rethrow;
+      }
+    }
+    throw const OnlineException('unknown', 'Could not reserve a game code');
+  });
+
+  @override
+  Stream<String?> watchRoom(String code) =>
+      _rooms.doc(code).snapshots().map((s) => s.data()?['gameId'] as String?);
+
+  @override
+  Future<String> joinRoom(String code) => _guard(() async {
+    final String uid = _uid;
+    final String c = normalizeRoomCode(code);
+    if (c.length != kRoomCodeLength) throw const OnlineException('not-found');
+    final DocumentReference<Map<String, dynamic>> ref = _rooms.doc(c);
+    final Map<String, dynamic>? first = (await ref.get()).data();
+    if (first == null) throw const OnlineException('not-found');
+    final String host = first['uid'] as String;
+    if (host == uid) throw const OnlineException('self');
+    if (first['open'] != true) throw const OnlineException('room-closed');
+    final PlayerProfile me = await _requireProfile(uid);
+    final PlayerProfile other = await _requireProfile(host);
+    final DocumentReference<Map<String, dynamic>> game = _games.doc();
+    await _db.runTransaction((tx) async {
+      final Map<String, dynamic>? d = (await tx.get(ref)).data();
+      if (d == null) throw const OnlineException('not-found');
+      if (d['uid'] != host || d['open'] != true || d['gameId'] != null) {
+        throw const OnlineException('room-closed');
+      }
+      final (PlayerProfile w, PlayerProfile b) = assignColors(me, other);
+      tx.set(
+        game,
+        _fs(
+          newGameData(
+            white: w,
+            black: b,
+            tc: TimeControl.fromMs(
+              (d['baseMs'] as num).toInt(),
+              (d['incMs'] as num).toInt(),
+            ),
+            createdBy: uid,
+            rated: false,
+            room: c,
+          ),
+        ),
+      );
+      tx.update(ref, <String, dynamic>{'open': false, 'gameId': game.id});
+    });
+    return game.id;
+  });
+
+  @override
+  Future<void> closeRoom(String code) async {
+    try {
+      await _rooms.doc(code).delete();
+    } catch (_) {
+      // Already gone, or someone else's room: nothing to take down.
+    }
+  }
+
   // --------------------------------------------------------- leaderboard
 
   @override

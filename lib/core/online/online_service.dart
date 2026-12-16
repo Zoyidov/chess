@@ -111,6 +111,21 @@ abstract class OnlineService extends ChangeNotifier {
   Future<void> acceptChallenge(OnlineGameData game);
   Future<void> declineChallenge(OnlineGameData game);
 
+  // ------------------------------------------------------- game codes
+
+  /// Opens a game that a friend joins by a short code. Returns the code.
+  Future<String> createRoom(TimeControl tc);
+
+  /// The game id once someone joins the room [code], else null.
+  Stream<String?> watchRoom(String code);
+
+  /// Joins the friend's game with [code]. Returns the game id. Throws
+  /// `not-found`, `self` or `room-closed`.
+  Future<String> joinRoom(String code);
+
+  /// Takes the room [code] down.
+  Future<void> closeRoom(String code);
+
   // ---------------------------------------------------------- leaderboard
 
   Future<List<PlayerProfile>> leaderboard({int limit = 50});
@@ -210,6 +225,14 @@ class OfflineOnlineService extends OnlineService {
   Future<void> acceptChallenge(OnlineGameData game) async => _no();
   @override
   Future<void> declineChallenge(OnlineGameData game) async => _no();
+  @override
+  Future<String> createRoom(TimeControl tc) async => _no();
+  @override
+  Stream<String?> watchRoom(String code) => Stream<String?>.value(null);
+  @override
+  Future<String> joinRoom(String code) async => _no();
+  @override
+  Future<void> closeRoom(String code) async {}
   @override
   Future<List<PlayerProfile>> leaderboard({int limit = 50}) async => const [];
   @override

@@ -13,7 +13,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/brutalist_widgets.dart';
 import '../../core/widgets/chess_artwork.dart';
-import '../online/friends_screen.dart';
+import '../online/play_friend_screen.dart';
 import '../online/online_lobby_screen.dart';
 import '../online/online_match_screen.dart';
 import 'live_match_screens.dart';
@@ -57,13 +57,8 @@ class ChooseGameModeScreen extends StatelessWidget {
         desc: s.playWithFriendDesc,
         onTap: () {
           settings.setGameMode(GameModeType.friend);
-          final OnlineService online = OnlineScope.read(context);
           Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => online.isSignedIn
-                  ? const FriendsScreen()
-                  : const LiveMatchScreen(mode: GameModeType.friend),
-            ),
+            MaterialPageRoute<void>(builder: (_) => const PlayFriendScreen()),
           );
         },
       ),
