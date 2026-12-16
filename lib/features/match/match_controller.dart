@@ -27,6 +27,7 @@ class MatchController extends ChangeNotifier {
     String fen = kStartFen,
     this.aiMoveFinder,
     this.aiMoveDelay = const Duration(milliseconds: 350),
+    this.aiMoveTimeout = const Duration(seconds: 8),
   }) : _game = ChessGame(fen: fen) {
     _flipped = vsAi && humanSide == PieceSide.black;
     _remaining = <PieceSide, Duration>{
@@ -47,6 +48,9 @@ class MatchController extends ChangeNotifier {
   /// Delay before the AI starts thinking, so its move doesn't land
   /// in the same frame as the player's.
   final Duration aiMoveDelay;
+
+  /// Longest wait for the AI; after it the first legal move is played.
+  final Duration aiMoveTimeout;
 
   /// Override for tests; defaults to a background-isolate search.
   final Future<String?> Function(String fen, int level)? aiMoveFinder;
@@ -342,7 +346,11 @@ class MatchController extends ChangeNotifier {
       if (_disposed || gen != _generation) return;
       String? uci;
       try {
-        uci = await (aiMoveFinder ?? _defaultFinder)(fen, aiLevel.index);
+        // A search that never answers must not leave the board locked.
+        uci = await (aiMoveFinder ?? _defaultFinder)(
+          fen,
+          aiLevel.index,
+        ).timeout(aiMoveTimeout);
       } catch (_) {
         uci = null;
       }

@@ -374,4 +374,41 @@ void main() {
       expect(ChessAi.canForceMate(ChessPosition.initial(), 1), isFalse);
     });
   });
+
+  test('the web search never holds the screen for long', () async {
+    // Midgame position, strongest level: the search must yield often so
+    // the board keeps responding while the AI thinks.
+    final ChessGame g = ChessGame();
+    for (final String m in <String>[
+      'e4',
+      'e5',
+      'Nf3',
+      'Nc6',
+      'Bc4',
+      'Bc5',
+      'c3',
+      'Nf6',
+      'd4',
+      'exd4',
+    ]) {
+      g.playText(m);
+    }
+    final Stopwatch gap = Stopwatch()..start();
+    int maxGap = 0;
+    bool done = false;
+    Future<void> watch() async {
+      while (!done) {
+        await Future<void>.delayed(Duration.zero);
+        if (gap.elapsedMilliseconds > maxGap) maxGap = gap.elapsedMilliseconds;
+        gap.reset();
+      }
+    }
+
+    final Future<void> watcher = watch();
+    final String? uci = await ChessAi.bestMoveUciAsync(g.position.fen, 5);
+    done = true;
+    await watcher;
+    expect(g.position.parseMove(uci!), isNotNull);
+    expect(maxGap, lessThan(400));
+  });
 }

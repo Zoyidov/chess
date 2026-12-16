@@ -42,8 +42,8 @@ class AiStrength {
     timeLimitMs: 1500,
     noiseCp: 12,
   );
-  static const AiStrength expert = AiStrength(depth: 5, timeLimitMs: 2500);
-  static const AiStrength grandmaster = AiStrength(depth: 7, timeLimitMs: 4000);
+  static const AiStrength expert = AiStrength(depth: 5, timeLimitMs: 2000);
+  static const AiStrength grandmaster = AiStrength(depth: 7, timeLimitMs: 3000);
 
   /// Used for hints and analysis.
   static const AiStrength analysis = AiStrength(depth: 4, timeLimitMs: 1500);
@@ -69,8 +69,22 @@ class ChessAi {
   static const int mateScore = 100000;
   static const int mateThreshold = mateScore - 1000;
 
+  /// Longest stretch the web search runs before letting the UI draw a frame.
+  static const int webSliceMs = 60;
+
   final DateTime? _deadline;
+
+  /// End of the current time slice (web only); the search of one root move
+  /// stops here so the page never freezes for long.
+  DateTime? _sliceEnd;
   int _nodes = 0;
+
+  bool get _outOfTime {
+    final DateTime now = DateTime.now();
+    final DateTime? d = _deadline;
+    final DateTime? s = _sliceEnd;
+    return (d != null && now.isAfter(d)) || (s != null && now.isAfter(s));
+  }
 
   /// Best move for the side to move, or null if there are no legal moves.
   static SearchResult search(
@@ -92,7 +106,13 @@ class ChessAi {
   }) async {
     final _SearchState state = _SearchState();
     final Stopwatch sinceYield = Stopwatch()..start();
-    for (final _ in _searchSteps(position, strength, random, state)) {
+    for (final _ in _searchSteps(
+      position,
+      strength,
+      random,
+      state,
+      sliceMs: webSliceMs,
+    )) {
       if (sinceYield.elapsedMilliseconds >= 12) {
         await Future<void>.delayed(Duration.zero);
         sinceYield.reset();
@@ -105,8 +125,9 @@ class ChessAi {
     ChessPosition position,
     AiStrength strength,
     math.Random? random,
-    _SearchState state,
-  ) sync* {
+    _SearchState state, {
+    int? sliceMs,
+  }) sync* {
     final List<ChessMove> legal = position.legalMoves;
     if (legal.isEmpty) {
       state.best = SearchResult(null, position.isInCheck() ? -mateScore : 0, 0);
@@ -138,6 +159,9 @@ class ChessAi {
       for (final ChessMove m in order) {
         final int alphaBefore = alpha;
         final int s;
+        if (sliceMs != null) {
+          ai._sliceEnd = DateTime.now().add(Duration(milliseconds: sliceMs));
+        }
         try {
           s = -ai._negamax(
             position.makeMove(m),
@@ -237,11 +261,7 @@ class ChessAi {
   }
 
   int _negamax(ChessPosition pos, int depth, int alpha, int beta, int ply) {
-    if ((++_nodes & 1023) == 0 &&
-        _deadline != null &&
-        DateTime.now().isAfter(_deadline)) {
-      throw _Timeout();
-    }
+    if ((++_nodes & 255) == 0 && _outOfTime) throw _Timeout();
     if (pos.halfmoveClock >= 100 || pos.isInsufficientMaterial) return 0;
 
     final List<ChessMove> legal = pos.legalMoves;
@@ -264,11 +284,7 @@ class ChessAi {
   }
 
   int _quiesce(ChessPosition pos, int alpha, int beta, int ply, int qDepth) {
-    if ((++_nodes & 1023) == 0 &&
-        _deadline != null &&
-        DateTime.now().isAfter(_deadline)) {
-      throw _Timeout();
-    }
+    if ((++_nodes & 255) == 0 && _outOfTime) throw _Timeout();
     final List<ChessMove> legal = pos.legalMoves;
     if (legal.isEmpty) {
       return pos.isInCheck() ? -mateScore + ply : 0;

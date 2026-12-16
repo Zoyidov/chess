@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:chess/core/chess/chess_game.dart';
 import 'package:chess/core/state/app_settings.dart';
 import 'package:chess/features/match/match_controller.dart';
@@ -101,6 +103,20 @@ void main() {
     c.dispose();
   });
 
+  testWidgets('a stuck AI search does not lock the board', (tester) async {
+    final MatchController c = MatchController(
+      mode: GameModeType.ai,
+      aiMoveFinder: (fen, level) => Completer<String?>().future,
+      aiMoveTimeout: const Duration(seconds: 2),
+    );
+    tap(c, 'e2', 'e4');
+    expect(c.aiThinking, isTrue);
+    await tester.pump(const Duration(seconds: 3));
+    expect(c.aiThinking, isFalse);
+    expect(c.game.moves.length, 2);
+    expect(c.isHumanTurn, isTrue);
+    c.dispose();
+  });
   test('running out of time loses, resign and draw agreement end games', () {
     final MatchController c = MatchController(
       mode: GameModeType.localPassPlay,
