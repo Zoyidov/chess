@@ -103,8 +103,7 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
                   if (pending.isNotEmpty) ...[
                     SectionLabel(o.challenges),
                     const SizedBox(height: 8),
-                    for (final g in pending)
-                      ChallengeTile(game: g, myUid: me),
+                    for (final g in pending) ChallengeTile(game: g, myUid: me),
                     const SizedBox(height: 16),
                   ],
                   SectionLabel(o.yourGames),
@@ -179,10 +178,7 @@ class _ProfileStrip extends StatelessWidget {
                   pr?.displayName ?? '…',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTypography.display(
-                    size: 26,
-                    color: p.invertedText,
-                  ),
+                  style: AppTypography.display(size: 26, color: p.invertedText),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -254,10 +250,12 @@ class ChallengeTile extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: BrutalistCard(
-        padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
-        child: Row(
+        padding: const EdgeInsets.fromLTRB(12, 10, 6, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -271,30 +269,32 @@ class ChallengeTile extends StatelessWidget {
                   ),
                   Text(
                     '${game.timeControl.key} · ${game.rated ? o.rated : o.casual}',
-                    style: AppTypography.body(
-                      size: 11,
-                      color: p.textSecondary,
-                    ),
+                    style: AppTypography.body(size: 11, color: p.textSecondary),
                   ),
                 ],
               ),
             ),
-            if (incoming) ...[
-              TextButton(
-                onPressed: () => run(() => svc.declineChallenge(game)),
-                child: Text(o.decline),
-              ),
-              TextButton(
-                key: ValueKey('accept-${game.id}'),
-                onPressed: () =>
-                    run(() => svc.acceptChallenge(game), open: true),
-                child: Text(o.accept),
-              ),
-            ] else
-              TextButton(
-                onPressed: () => run(() => svc.declineChallenge(game)),
-                child: Text(o.cancel),
-              ),
+            Wrap(
+              alignment: WrapAlignment.end,
+              children: [
+                if (incoming) ...[
+                  TextButton(
+                    onPressed: () => run(() => svc.declineChallenge(game)),
+                    child: Text(o.decline),
+                  ),
+                  TextButton(
+                    key: ValueKey('accept-${game.id}'),
+                    onPressed: () =>
+                        run(() => svc.acceptChallenge(game), open: true),
+                    child: Text(o.accept),
+                  ),
+                ] else
+                  TextButton(
+                    onPressed: () => run(() => svc.declineChallenge(game)),
+                    child: Text(o.cancel),
+                  ),
+              ],
+            ),
           ],
         ),
       ),
@@ -346,10 +346,7 @@ class ActiveGameTile extends StatelessWidget {
                   ),
                   Text(
                     '${game.timeControl.key} · ${myTurn ? s.yourMove : s.online.opponentMove}',
-                    style: AppTypography.body(
-                      size: 11,
-                      color: p.textSecondary,
-                    ),
+                    style: AppTypography.body(size: 11, color: p.textSecondary),
                   ),
                 ],
               ),

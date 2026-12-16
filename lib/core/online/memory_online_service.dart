@@ -451,7 +451,7 @@ class MemoryOnlineService extends OnlineService {
   }
 
   @override
-  Future<void> saveDeviceToken(String token) async {
+  Future<void> saveDeviceToken(String token, {String? locale}) async {
     backend.devices.putIfAbsent(_uid, () => <String>{}).add(token);
   }
 

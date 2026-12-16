@@ -47,7 +47,11 @@ Future<void> main() async {
 
   if (firebaseReady && PushNotifications.supported) {
     FirebaseMessaging.onBackgroundMessage(firebaseBackgroundMessageHandler);
-    AppRuntime.push = PushNotifications(service: online, onOpen: openPushTarget);
+    AppRuntime.push = PushNotifications(
+      service: online,
+      onOpen: openPushTarget,
+      localeCode: () => settings.locale.code,
+    );
   }
   if (firebaseReady && AppUpdateService.supported) {
     AppRuntime.updates = AppUpdateService();
@@ -109,6 +113,7 @@ class _StrategicChessAppState extends State<StrategicChessApp> {
     final PushNotifications? push = AppRuntime.push;
     if (push != null) {
       unawaited(push.start(enabled: _controller.notificationsEnabled));
+      _controller.addListener(() => push.localeChanged());
     }
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkUpdate());
   }

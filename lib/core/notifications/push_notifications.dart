@@ -44,9 +44,18 @@ Future<void> firebaseBackgroundMessageHandler(RemoteMessage message) async {}
 /// Push notifications: permission, the device token on the account,
 /// banners while the app is open, and opening the right screen on tap.
 class PushNotifications {
-  PushNotifications({required this.service, required this.onOpen});
+  PushNotifications({
+    required this.service,
+    required this.onOpen,
+    this.localeCode = _defaultLocale,
+  });
+
+  static String _defaultLocale() => 'uz';
 
   final OnlineService service;
+
+  /// Language of the notifications this device gets (uz, ru or en).
+  final String Function() localeCode;
 
   /// Opens the screen for a tapped notification.
   final void Function(PushTarget target) onOpen;
@@ -82,7 +91,6 @@ class PushNotifications {
   Future<void> start({required bool enabled}) async {
     _enabled = enabled;
     if (!supported) return;
-    FirebaseMessaging.onBackgroundMessage(firebaseBackgroundMessageHandler);
     await _local.initialize(
       settings: const InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
@@ -175,7 +183,16 @@ class PushNotifications {
     }
     _token = token;
     _tokenOwner = service.user!.uid;
-    await service.saveDeviceToken(token);
+    _savedLocale = localeCode();
+    await service.saveDeviceToken(token, locale: _savedLocale);
+  }
+
+  String? _savedLocale;
+
+  /// Call when the app language changes, so notifications follow it.
+  Future<void> localeChanged() async {
+    final String? t = _token;
+    if (t != null && _savedLocale != localeCode()) await _register(t);
   }
 
   Future<void> _unregister() async {
@@ -201,7 +218,8 @@ class PushNotifications {
     final bool social =
         t.type == PushType.friendRequest || t.type == PushType.friendAccepted;
     await _local.show(
-      id: msg.messageId?.hashCode ?? DateTime.now().millisecondsSinceEpoch,
+      id: (msg.messageId?.hashCode ?? DateTime.now().millisecondsSinceEpoch) &
+          0x7fffffff,
       title: n.title,
       body: n.body,
       payload: t.payload,

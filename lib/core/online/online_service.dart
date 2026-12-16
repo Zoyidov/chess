@@ -121,7 +121,7 @@ abstract class OnlineService extends ChangeNotifier {
   // -------------------------------------------------------- notifications
 
   /// Stores this device's push token so the server can notify the player.
-  Future<void> saveDeviceToken(String token);
+  Future<void> saveDeviceToken(String token, {String? locale});
   Future<void> removeDeviceToken(String token);
 }
 
@@ -210,7 +210,7 @@ class OfflineOnlineService extends OnlineService {
   @override
   Future<List<PlayerProfile>> leaderboard({int limit = 50}) async => const [];
   @override
-  Future<void> saveDeviceToken(String token) async {}
+  Future<void> saveDeviceToken(String token, {String? locale}) async {}
   @override
   Future<void> removeDeviceToken(String token) async {}
 }

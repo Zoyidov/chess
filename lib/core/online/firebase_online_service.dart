@@ -814,13 +814,14 @@ class FirebaseOnlineService extends OnlineService {
   // ------------------------------------------------------- notifications
 
   @override
-  Future<void> saveDeviceToken(String token) async {
+  Future<void> saveDeviceToken(String token, {String? locale}) async {
     final String? uid = _user?.uid;
     if (uid == null) return;
     await _users.doc(uid).collection('devices').doc(token).set(
       <String, dynamic>{
         'token': token,
         'platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
+        'locale': locale ?? 'uz',
         'updatedAt': FieldValue.serverTimestamp(),
       },
     );
