@@ -339,24 +339,27 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                         const SizedBox(width: 12),
                         Expanded(child: Container(height: 1, color: p.border)),
                         const SizedBox(width: 12),
-                        InkWell(
-                          onTap: () => Navigator.of(context).pop(),
-                          child: Text.rich(
-                            TextSpan(
-                              style: AppTypography.body(
-                                size: 10.5,
-                                color: p.textSecondary,
-                              ),
-                              children: [
-                                TextSpan(text: s.alreadyHaveAccount),
-                                TextSpan(
-                                  text: s.signInTitle,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    color: p.textPrimary,
-                                  ),
+                        Flexible(
+                          flex: 4,
+                          child: InkWell(
+                            onTap: () => Navigator.of(context).pop(),
+                            child: Text.rich(
+                              TextSpan(
+                                style: AppTypography.body(
+                                  size: 10.5,
+                                  color: p.textSecondary,
                                 ),
-                              ],
+                                children: [
+                                  TextSpan(text: s.alreadyHaveAccount),
+                                  TextSpan(
+                                    text: s.signInTitle,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      color: p.textPrimary,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),

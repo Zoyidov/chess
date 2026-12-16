@@ -89,34 +89,36 @@ class AcademyHomeScreen extends StatelessWidget {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    s.yourProgress,
-                                    style: AppTypography.body(
-                                      size: 9.5,
-                                      weight: 600,
-                                      letterSpacing: 0.8,
-                                      color: p.heroTextSecondary,
+                              Flexible(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      s.yourProgress,
+                                      style: AppTypography.body(
+                                        size: 9.5,
+                                        weight: 600,
+                                        letterSpacing: 0.8,
+                                        color: p.heroTextSecondary,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    s.level12,
-                                    style: AppTypography.display(
-                                      size: 32,
-                                      color: p.heroTextPrimary,
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      s.level12,
+                                      style: AppTypography.display(
+                                        size: 32,
+                                        color: p.heroTextPrimary,
+                                      ),
                                     ),
-                                  ),
-                                  Text(
-                                    s.advancedLearner,
-                                    style: AppTypography.body(
-                                      size: 11,
-                                      color: p.heroTextSecondary,
+                                    Text(
+                                      s.advancedLearner,
+                                      style: AppTypography.body(
+                                        size: 11,
+                                        color: p.heroTextSecondary,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                               Container(
                                 width: 32,
@@ -314,15 +316,17 @@ class LessonsScreen extends StatelessWidget {
     final s = context.strings;
 
     final List<
-        ({
-          String num,
-          String title,
-          String desc,
-          int count,
-          bool dark,
-          ChessPieceType piece,
-          PieceSide side,
-        })> topics = [
+      ({
+        String num,
+        String title,
+        String desc,
+        int count,
+        bool dark,
+        ChessPieceType piece,
+        PieceSide side,
+      })
+    >
+    topics = [
       (
         num: '01',
         title: s.opening,
@@ -758,18 +762,12 @@ class _LessonMetricCol extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           value,
-          style: AppTypography.display(
-            size: 32,
-            color: p.heroTextPrimary,
-          ),
+          style: AppTypography.display(size: 32, color: p.heroTextPrimary),
         ),
         Text(
           sub,
           textAlign: TextAlign.center,
-          style: AppTypography.body(
-            size: 9,
-            color: p.heroTextSecondary,
-          ),
+          style: AppTypography.body(size: 9, color: p.heroTextSecondary),
         ),
       ],
     );

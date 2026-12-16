@@ -493,6 +493,113 @@ class AppStrings {
   String get shareResult => _pick(uz: 'NATIJANI ULASHISH', ru: 'ПОДЕЛИТЬСЯ', en: 'SHARE RESULT');
   String get playAgain => _pick(uz: 'QAYTA O‘YNASH', ru: 'ИГРАТЬ СНОВА', en: 'PLAY AGAIN');
 
+  // Game logic: live match, results, analysis
+  String get whiteSide => _pick(uz: 'Oqlar', ru: 'Белые', en: 'White');
+  String get blackSide => _pick(uz: 'Qoralar', ru: 'Чёрные', en: 'Black');
+  String get aiOpponent => _pick(uz: 'Kompyuter (AI)', ru: 'Компьютер (ИИ)', en: 'Computer (AI)');
+  String get checkLabel => _pick(uz: 'SHAX!', ru: 'ШАХ!', en: 'CHECK!');
+  String get aiThinking => _pick(uz: 'AI o‘ylamoqda...', ru: 'ИИ думает...', en: 'AI is thinking...');
+  String get yourMove => _pick(uz: 'Sizning navbatingiz', ru: 'Ваш ход', en: 'Your move');
+  String get whiteToMove => _pick(uz: 'Oqlar yuradi', ru: 'Ход белых', en: 'White to move');
+  String get blackToMove => _pick(uz: 'Qoralar yuradi', ru: 'Ход чёрных', en: 'Black to move');
+  String get choosePromotion => _pick(uz: 'FIGURANI TANLANG', ru: 'ВЫБЕРИТЕ ФИГУРУ', en: 'CHOOSE A PIECE');
+  String get newGame => _pick(uz: 'Yangi o‘yin', ru: 'Новая игра', en: 'New game');
+  String get flipBoard => _pick(uz: 'Taxtani aylantirish', ru: 'Перевернуть доску', en: 'Flip board');
+  String get offerDraw => _pick(uz: 'Durang taklif qilish', ru: 'Предложить ничью', en: 'Offer draw');
+  String get resign => _pick(uz: 'Taslim bo‘lish', ru: 'Сдаться', en: 'Resign');
+  String get resignConfirm => _pick(
+        uz: 'Rostdan ham taslim bo‘lasizmi?',
+        ru: 'Вы действительно хотите сдаться?',
+        en: 'Are you sure you want to resign?',
+      );
+  String get cancel => _pick(uz: 'Bekor qilish', ru: 'Отмена', en: 'Cancel');
+  String get accept => _pick(uz: 'Qabul qilish', ru: 'Принять', en: 'Accept');
+  String get decline => _pick(uz: 'Rad etish', ru: 'Отклонить', en: 'Decline');
+  String drawOfferFrom(String side) => _pick(
+        uz: '$side durang taklif qilmoqda. Qabul qilasizmi?',
+        ru: '$side предлагают ничью. Принять?',
+        en: '$side offers a draw. Accept?',
+      );
+  String get aiDeclinedDraw => _pick(
+        uz: 'AI durangni rad etdi',
+        ru: 'ИИ отклонил ничью',
+        en: 'The AI declined the draw',
+      );
+  String get gameOver => _pick(uz: 'O‘YIN TUGADI', ru: 'ИГРА ОКОНЧЕНА', en: 'GAME OVER');
+  String get reasonCheckmate => _pick(uz: 'Mat', ru: 'Мат', en: 'Checkmate');
+  String get reasonStalemate => _pick(uz: 'Pat', ru: 'Пат', en: 'Stalemate');
+  String get reasonFiftyMove => _pick(uz: '50 yurish qoidasi', ru: 'Правило 50 ходов', en: '50-move rule');
+  String get reasonThreefold => _pick(
+        uz: 'Uch marta takrorlanish',
+        ru: 'Троекратное повторение',
+        en: 'Threefold repetition',
+      );
+  String get reasonInsufficient => _pick(
+        uz: 'Mat uchun figura yetarli emas',
+        ru: 'Недостаточно материала',
+        en: 'Insufficient material',
+      );
+  String get reasonTimeout => _pick(uz: 'Vaqt tugadi', ru: 'Время истекло', en: 'Time out');
+  String get reasonResignation => _pick(uz: 'Taslim bo‘lish', ru: 'Сдача', en: 'Resignation');
+  String get reasonAgreement => _pick(uz: 'Kelishuv bo‘yicha', ru: 'По соглашению', en: 'By agreement');
+  String get youLostLeft => _pick(uz: 'SIZ', ru: 'ВЫ', en: 'YOU');
+  String get youLostRight => _pick(uz: 'YUTQAZDINGIZ', ru: 'ПРОИГРАЛИ', en: 'LOST');
+  String get drawLeft => _pick(uz: 'DURANG', ru: 'НИЧЬЯ', en: 'DRAW');
+  String get drawRight => '½ - ½';
+  String get whiteWinsLeft => _pick(uz: 'OQLAR', ru: 'БЕЛЫЕ', en: 'WHITE');
+  String get blackWinsLeft => _pick(uz: 'QORALAR', ru: 'ЧЁРНЫЕ', en: 'BLACK');
+  String get winsRight => _pick(uz: 'YUTDI!', ru: 'ПОБЕДИЛИ!', en: 'WINS!');
+  String get lostSubtitle => _pick(
+        uz: 'Bu safar omad kulmadi.\nO‘yinni tahlil qilib,\nqayta urinib ko‘ring.',
+        ru: 'В этот раз не повезло.\nРазберите партию\nи попробуйте снова.',
+        en: 'Not this time.\nReview the game\nand try again.',
+      );
+  String get drawSubtitle => _pick(
+        uz: 'Teng kurash!\nBu safar g‘olib\naniqlanmadi.',
+        ru: 'Равная борьба!\nВ этот раз\nникто не победил.',
+        en: 'Hard-fought!\nNobody won\nthis one.',
+      );
+  String get sideWonSubtitle => _pick(
+        uz: 'Ajoyib o‘yin!\nIkkala o‘yinchiga\nrahmat.',
+        ru: 'Отличная партия!\nСпасибо обоим\nигрокам.',
+        en: 'Great game!\nWell played,\nboth of you.',
+      );
+  String get resultLabel => _pick(uz: 'NATIJA', ru: 'РЕЗУЛЬТАТ', en: 'RESULT');
+  String get reasonLabel => _pick(uz: 'SABAB', ru: 'ПРИЧИНА', en: 'REASON');
+  String get capturesLabel => _pick(uz: 'Olishlar', ru: 'Взятия', en: 'Captures');
+  String get checksLabel => _pick(uz: 'Shaxlar', ru: 'Шахи', en: 'Checks');
+  String get timeLeftLabel => _pick(uz: 'Qolgan vaqt', ru: 'Остаток времени', en: 'Time left');
+  String get pgnCopied => _pick(
+        uz: 'O‘yin yozuvi (PGN) nusxalandi',
+        ru: 'Запись партии (PGN) скопирована',
+        en: 'Game record (PGN) copied',
+      );
+  String get advantageBlack => _pick(uz: 'Qoralar ustunligi', ru: 'Перевес чёрных', en: 'Advantage Black');
+  String get equalPosition => _pick(uz: 'Teng pozitsiya', ru: 'Равная позиция', en: 'Equal position');
+  String mateIn(int n) => _pick(uz: '$n yurishda mat', ru: 'Мат в $n ход.', en: 'Mate in $n');
+  String get analysing => _pick(uz: 'Tahlil qilinmoqda...', ru: 'Анализ...', en: 'Analysing...');
+  String get showOnBoard => _pick(uz: 'TAXTADA KO‘RSATISH', ru: 'ПОКАЗАТЬ НА ДОСКЕ', en: 'SHOW ON BOARD');
+  String get noMovesYet => _pick(uz: 'Hali yurish qilinmagan', ru: 'Ходов пока нет', en: 'No moves yet');
+  String get gameIsOver => _pick(uz: 'O‘yin tugagan', ru: 'Игра окончена', en: 'The game is over');
+  String get blackToMoveAndWin => _pick(
+        uz: 'Qoralar yuradi va yutadi',
+        ru: 'Чёрные начинают и выигрывают',
+        en: 'Black to move and win',
+      );
+  String mateInMoves(int n) => _pick(
+        uz: '$n yurishda mat qiling',
+        ru: 'Поставьте мат в $n ход.',
+        en: 'Find mate in $n',
+      );
+  String get wrongMove => _pick(
+        uz: 'Noto‘g‘ri yurish. Qayta urinib ko‘ring',
+        ru: 'Неверный ход. Попробуйте ещё',
+        en: 'Wrong move. Try again',
+      );
+  String get correctMove => _pick(uz: 'To‘g‘ri!', ru: 'Верно!', en: 'Correct!');
+  String get noHintsLeft => _pick(uz: 'Yordamlar tugadi', ru: 'Подсказки закончились', en: 'No hints left');
+  String mistakesCount(int n) => _pick(uz: 'Xatolar: $n', ru: 'Ошибки: $n', en: 'Mistakes: $n');
+
   // Slide 6: Chess Academy
   String get masterTheGame => _pick(
         uz: 'O‘YINNI\nEGALLANG.',

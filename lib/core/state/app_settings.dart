@@ -55,6 +55,9 @@ class AppSettingsController extends ChangeNotifier {
   bool _backgroundMusic = true;
   bool _vibration = true;
   int _mainTabIndex = 0;
+  int _puzzleRating = 1201;
+  int _puzzlesSolved = 0;
+  int _puzzleIndex = 0;
 
   AppLocale get locale => _locale;
   ThemeMode get themeMode => _themeMode;
@@ -67,6 +70,11 @@ class AppSettingsController extends ChangeNotifier {
   bool get backgroundMusic => _backgroundMusic;
   bool get vibration => _vibration;
   int get mainTabIndex => _mainTabIndex;
+  int get puzzleRating => _puzzleRating;
+  int get puzzlesSolved => _puzzlesSolved;
+
+  /// Index of the next puzzle to play in the built-in puzzle set.
+  int get puzzleIndex => _puzzleIndex;
 
   void setLocale(AppLocale locale) {
     if (_locale == locale) return;
@@ -121,6 +129,18 @@ class AppSettingsController extends ChangeNotifier {
 
   void setVibration(bool value) {
     _vibration = value;
+    notifyListeners();
+  }
+
+  void recordPuzzleSolved(int ratingGain) {
+    _puzzleRating += ratingGain;
+    _puzzlesSolved++;
+    notifyListeners();
+  }
+
+  void setPuzzleIndex(int index) {
+    if (_puzzleIndex == index) return;
+    _puzzleIndex = index;
     notifyListeners();
   }
 

@@ -1,5 +1,11 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/chess/chess_game.dart';
+import '../../core/chess/puzzles.dart';
+import '../../core/localization/app_strings.dart';
 import '../../core/state/app_settings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
@@ -171,10 +177,7 @@ class PuzzleOfTheDayScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  MiniChessBoard(
-                    size: 74,
-                    boardTheme: settings.boardTheme,
-                  ),
+                  MiniChessBoard(size: 74, boardTheme: settings.boardTheme),
                 ],
               ),
             ),
@@ -252,7 +255,9 @@ class PuzzleOfTheDayScreen extends StatelessWidget {
                                         ? p.invertedFill
                                         : Colors.transparent,
                                     border: Border.all(
-                                      color: checked ? p.invertedFill : p.border,
+                                      color: checked
+                                          ? p.invertedFill
+                                          : p.border,
                                       width: 1,
                                     ),
                                   ),
@@ -298,10 +303,16 @@ class PuzzleOfTheDayScreen extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
               child: Row(
                 children: [
-                  _PuzzleStatCell(value: '421', label: s.solved),
+                  _PuzzleStatCell(
+                    value: '${context.settings.puzzlesSolved}',
+                    label: s.solved,
+                  ),
                   _PuzzleStatCell(value: '85%', label: s.accuracy),
                   _PuzzleStatCell(value: '12:45', label: s.avgTime),
-                  _PuzzleStatCell(value: '1201', label: s.ratingLabel),
+                  _PuzzleStatCell(
+                    value: '${context.settings.puzzleRating}',
+                    label: s.ratingLabel,
+                  ),
                 ],
               ),
             ),
@@ -336,10 +347,7 @@ class _PuzzleStatCell extends StatelessWidget {
         children: [
           Text(
             value,
-            style: AppTypography.display(
-              size: 24,
-              color: p.textPrimary,
-            ),
+            style: AppTypography.display(size: 24, color: p.textPrimary),
           ),
           Text(
             label,
@@ -353,49 +361,224 @@ class _PuzzleStatCell extends StatelessWidget {
 }
 
 /// Slide 7 — Screen 20: Active Puzzle (`PUZZLE #421`).
+String _puzzleClock(Duration d) {
+  final int t = d.inSeconds;
+  return '${(t ~/ 60).toString().padLeft(2, '0')}:${(t % 60).toString().padLeft(2, '0')}';
+}
+
+String puzzleDifficultyName(AppStrings s, PuzzleDifficulty d) => switch (d) {
+  PuzzleDifficulty.easy => s.easy,
+  PuzzleDifficulty.medium => s.medium,
+  PuzzleDifficulty.hard => s.hard,
+};
+
+/// Moves are checked by a mate solver,
+/// so any move that keeps the forced mate is accepted.
 class ActivePuzzleScreen extends StatefulWidget {
-  const ActivePuzzleScreen({super.key});
+  const ActivePuzzleScreen({super.key, this.puzzleIndex});
+
+  /// Index into [kPuzzles]; defaults to the next unsolved one in settings.
+  final int? puzzleIndex;
 
   @override
   State<ActivePuzzleScreen> createState() => _ActivePuzzleScreenState();
 }
 
 class _ActivePuzzleScreenState extends State<ActivePuzzleScreen> {
-  late List<BoardPiece?> _board;
+  PuzzleSession? _session;
+  late int _index;
   int? _selected;
-  int _moveCount = 0;
+  Set<int> _targets = <int>{};
+  Set<int> _hint = <int>{};
+  String? _message;
+  bool _messageIsError = false;
+  bool _busy = false;
+  int _hintsLeft = 3;
+  final Stopwatch _watch = Stopwatch();
+  Timer? _ticker;
+  int _request = 0;
+
+  PuzzleSession get _s => _session!;
 
   @override
-  void initState() {
-    super.initState();
-    _board = italianMidgameBoard();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_session != null) return;
+    _index =
+        (widget.puzzleIndex ?? context.settings.puzzleIndex) % kPuzzles.length;
+    _session = PuzzleSession(kPuzzles[_index]);
+    _watch.start();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
   }
 
-  void _onSquareTap(int index) {
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    _request++;
+    super.dispose();
+  }
+
+  void _say(String? text, {bool error = false}) {
+    _message = text;
+    _messageIsError = error;
+  }
+
+  void _onSquareTap(int sq) {
+    if (_busy || _s.solved) return;
+    final ChessPosition pos = _s.game.position;
+    if (pos.sideToMove != _s.solverSide) return;
+    if (_selected != null && _targets.contains(sq)) {
+      final List<ChessMove> moves = pos
+          .legalMovesFrom(_selected!)
+          .where((m) => m.to == sq)
+          .toList();
+      // Puzzles promote to a queen unless a knight is the only mate.
+      final ChessMove move = moves.firstWhere(
+        (m) => m.promotion == null || m.promotion == ChessPieceType.queen,
+        orElse: () => moves.first,
+      );
+      _submit(move);
+      return;
+    }
     setState(() {
-      if (_selected == null) {
-        if (_board[index] != null) _selected = index;
-        return;
-      }
-      if (_selected == index) {
+      final BoardPiece? piece = pos[sq];
+      if (piece != null && piece.side == pos.sideToMove && _selected != sq) {
+        _selected = sq;
+        _targets = pos.legalMovesFrom(sq).map((m) => m.to).toSet();
+      } else {
         _selected = null;
-        return;
+        _targets = <int>{};
       }
-      _board[index] = _board[_selected!];
-      _board[_selected!] = null;
+    });
+  }
+
+  Future<void> _submit(ChessMove move) async {
+    final AppStrings str = context.strings;
+    final int req = ++_request;
+    final String fen = _s.game.position.fen;
+    setState(() {
+      _busy = true;
       _selected = null;
-      _moveCount++;
-      if (_moveCount >= 3) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
-            Navigator.of(context).pushReplacement(
-              MaterialPageRoute<void>(
-                builder: (_) => const PuzzleCompleteScreen(),
-              ),
-            );
-          }
-        });
+      _targets = <int>{};
+      _hint = <int>{};
+    });
+    final (bool, String?) verdict = await compute(PuzzleSession.judge, (
+      fen,
+      move.uci,
+      _s.movesRemaining,
+    ));
+    if (!mounted || req != _request) return;
+    if (!verdict.$1) {
+      setState(() {
+        _busy = false;
+        _s.mistakes++;
+        _say(str.wrongMove, error: true);
+      });
+      return;
+    }
+    final ChessPosition before = _s.game.position;
+    final ChessMove? reply = verdict.$2 == null
+        ? null
+        : before.makeMove(move).parseMove(verdict.$2!);
+    setState(() {
+      _s.game.play(move);
+      _s.movesMade++;
+      _say(str.correctMove);
+    });
+    if (_s.solved) {
+      _finish();
+      return;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 450));
+    if (!mounted || req != _request) return;
+    setState(() {
+      if (reply != null) _s.game.play(reply);
+      _busy = false;
+    });
+  }
+
+  void _finish() {
+    _watch.stop();
+    _ticker?.cancel();
+    final AppSettingsController settings = context.settings;
+    final int gain = puzzleRatingGain(
+      _s.puzzle,
+      mistakes: _s.mistakes,
+      hints: _s.hintsUsed,
+    );
+    final int ratingBefore = settings.puzzleRating;
+    settings.recordPuzzleSolved(gain);
+    settings.setPuzzleIndex((_index + 1) % kPuzzles.length);
+    final PuzzleResult result = PuzzleResult(
+      puzzle: _s.puzzle,
+      time: _watch.elapsed,
+      movesMade: _s.movesMade,
+      mistakes: _s.mistakes,
+      hintsUsed: _s.hintsUsed,
+      firstMove: _s.solverMoves.first,
+      ratingBefore: ratingBefore,
+      ratingGain: gain,
+      nextIndex: (_index + 1) % kPuzzles.length,
+    );
+    Future<void>.delayed(const Duration(milliseconds: 700), () {
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => PuzzleCompleteScreen(result: result),
+        ),
+      );
+    });
+  }
+
+  Future<void> _showHint() async {
+    final AppStrings str = context.strings;
+    if (_busy || _s.solved) return;
+    if (_hintsLeft == 0) {
+      setState(() => _say(str.noHintsLeft, error: true));
+      return;
+    }
+    final int req = ++_request;
+    setState(() => _busy = true);
+    final String? uci = await compute(PuzzleSession.hint, (
+      _s.game.position.fen,
+      _s.movesRemaining,
+    ));
+    if (!mounted || req != _request) return;
+    setState(() {
+      _busy = false;
+      final ChessMove? m = uci == null ? null : _s.game.position.parseMove(uci);
+      if (m != null) {
+        _hintsLeft--;
+        _s.hintsUsed++;
+        _hint = {m.from};
+        _say(null);
       }
+    });
+  }
+
+  void _undo() {
+    _request++;
+    setState(() {
+      _busy = false;
+      _s.undo();
+      _selected = null;
+      _targets = <int>{};
+      _hint = <int>{};
+      _say(null);
+    });
+  }
+
+  void _reset() {
+    _request++;
+    setState(() {
+      _busy = false;
+      _s.reset();
+      _selected = null;
+      _targets = <int>{};
+      _hint = <int>{};
+      _say(null);
     });
   }
 
@@ -404,6 +587,9 @@ class _ActivePuzzleScreenState extends State<ActivePuzzleScreen> {
     final p = context.palette;
     final s = context.strings;
     final settings = context.settings;
+    final ChessPuzzle puzzle = _s.puzzle;
+    final ChessPosition pos = _s.game.position;
+    final PlayedMove? last = _s.game.lastMove;
 
     return Scaffold(
       backgroundColor: p.background,
@@ -411,18 +597,11 @@ class _ActivePuzzleScreenState extends State<ActivePuzzleScreen> {
         child: Column(
           children: [
             BrutalistTopBar(
-              title: s.puzzleNumber,
-              showBack: true,
-              trailing: IconButton(
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const PuzzleCompleteScreen(),
-                    ),
-                  );
-                },
-                icon: Icon(Icons.more_vert, color: p.textPrimary, size: 20),
+              title: s.puzzleNumber.replaceFirst(
+                RegExp(r'#\d+'),
+                '#${puzzle.id}',
               ),
+              showBack: true,
             ),
             Expanded(
               child: SingleChildScrollView(
@@ -430,7 +609,6 @@ class _ActivePuzzleScreenState extends State<ActivePuzzleScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Top strip: MOVES 0/3 | RATING 1201 | TIME 00:12
                     BrutalistCard(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
@@ -450,7 +628,8 @@ class _ActivePuzzleScreenState extends State<ActivePuzzleScreen> {
                                 ),
                               ),
                               Text(
-                                '$_moveCount / 3',
+                                '${_s.movesMade} / ${puzzle.mateIn}',
+                                key: const ValueKey('puzzle-moves'),
                                 style: AppTypography.display(
                                   size: 22,
                                   color: p.textPrimary,
@@ -468,7 +647,7 @@ class _ActivePuzzleScreenState extends State<ActivePuzzleScreen> {
                                 ),
                               ),
                               Text(
-                                '1201',
+                                '${settings.puzzleRating}',
                                 style: AppTypography.display(
                                   size: 22,
                                   color: p.textPrimary,
@@ -487,7 +666,7 @@ class _ActivePuzzleScreenState extends State<ActivePuzzleScreen> {
                                 ),
                               ),
                               Text(
-                                '00:12',
+                                _puzzleClock(_watch.elapsed),
                                 style: AppTypography.display(
                                   size: 22,
                                   color: p.textPrimary,
@@ -499,16 +678,25 @@ class _ActivePuzzleScreenState extends State<ActivePuzzleScreen> {
                       ),
                     ),
                     const SizedBox(height: 14),
-
                     ChessBoardWidget(
-                      board: _board,
+                      key: const ValueKey('puzzle-board'),
+                      board: pos.board,
                       boardTheme: settings.boardTheme,
                       selectedSquare: _selected,
+                      legalTargets: _targets,
+                      lastMoveFrom: last?.move.from,
+                      lastMoveTo: last?.move.to,
+                      checkSquare: pos.isInCheck()
+                          ? pos.kingSquare(pos.sideToMove)
+                          : null,
+                      hintSquares: _hint,
+                      flipped: _s.solverSide == PieceSide.black,
                       onSquareTap: _onSquareTap,
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      s.whiteToMoveAndWin,
+                      '${_s.solverSide == PieceSide.white ? s.whiteToMoveAndWin : s.blackToMoveAndWin} · '
+                      '${s.mateInMoves(puzzle.mateIn)}',
                       textAlign: TextAlign.center,
                       style: AppTypography.body(
                         size: 12.5,
@@ -516,21 +704,27 @@ class _ActivePuzzleScreenState extends State<ActivePuzzleScreen> {
                         color: p.textSecondary,
                       ),
                     ),
-                    const SizedBox(height: 16),
-
-                    // 3-button bottom bar: HINT (3), UNDO, RESET
+                    const SizedBox(height: 6),
+                    SizedBox(
+                      height: 18,
+                      child: Text(
+                        _message ?? '',
+                        key: const ValueKey('puzzle-message'),
+                        textAlign: TextAlign.center,
+                        style: AppTypography.body(
+                          size: 12,
+                          weight: 700,
+                          color: _messageIsError ? p.negative : p.positive,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
                     Row(
                       children: [
                         Expanded(
                           child: BrutalistCard(
                             padding: const EdgeInsets.symmetric(vertical: 12),
-                            onTap: () {
-                              Navigator.of(context).pushReplacement(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => const PuzzleCompleteScreen(),
-                                ),
-                              );
-                            },
+                            onTap: _showHint,
                             child: Column(
                               children: [
                                 Icon(
@@ -540,7 +734,7 @@ class _ActivePuzzleScreenState extends State<ActivePuzzleScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  '${s.hint} (3)',
+                                  '${s.hint} ($_hintsLeft)',
                                   style: AppTypography.body(
                                     size: 10,
                                     weight: 600,
@@ -555,13 +749,14 @@ class _ActivePuzzleScreenState extends State<ActivePuzzleScreen> {
                         Expanded(
                           child: BrutalistCard(
                             padding: const EdgeInsets.symmetric(vertical: 12),
-                            onTap: () => setState(() {
-                              _selected = null;
-                              if (_moveCount > 0) _moveCount--;
-                            }),
+                            onTap: _undo,
                             child: Column(
                               children: [
-                                Icon(Icons.undo, size: 20, color: p.textPrimary),
+                                Icon(
+                                  Icons.undo,
+                                  size: 20,
+                                  color: p.textPrimary,
+                                ),
                                 const SizedBox(height: 4),
                                 Text(
                                   s.undo,
@@ -579,11 +774,7 @@ class _ActivePuzzleScreenState extends State<ActivePuzzleScreen> {
                         Expanded(
                           child: BrutalistCard(
                             padding: const EdgeInsets.symmetric(vertical: 12),
-                            onTap: () => setState(() {
-                              _board = italianMidgameBoard();
-                              _selected = null;
-                              _moveCount = 0;
-                            }),
+                            onTap: _reset,
                             child: Column(
                               children: [
                                 Icon(
@@ -617,15 +808,58 @@ class _ActivePuzzleScreenState extends State<ActivePuzzleScreen> {
   }
 }
 
+/// What happened in a solved puzzle.
+class PuzzleResult {
+  const PuzzleResult({
+    required this.puzzle,
+    required this.time,
+    required this.movesMade,
+    required this.mistakes,
+    required this.hintsUsed,
+    required this.firstMove,
+    required this.ratingBefore,
+    required this.ratingGain,
+    required this.nextIndex,
+  });
+
+  final ChessPuzzle puzzle;
+  final Duration time;
+  final int movesMade;
+  final int mistakes;
+  final int hintsUsed;
+  final String firstMove;
+  final int ratingBefore;
+  final int ratingGain;
+  final int nextIndex;
+
+  int get accuracy => (movesMade * 100 / (movesMade + mistakes)).round();
+}
+
 /// Slide 7 — Screen 21: Puzzle Complete (`WELL DONE!`).
 class PuzzleCompleteScreen extends StatelessWidget {
-  const PuzzleCompleteScreen({super.key});
+  const PuzzleCompleteScreen({super.key, this.result});
+
+  /// The solved puzzle; a sample result is shown when null (design preview).
+  final PuzzleResult? result;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = context.strings;
     final settings = context.settings;
+    final PuzzleResult r =
+        result ??
+        PuzzleResult(
+          puzzle: kPuzzles.first,
+          time: const Duration(seconds: 48),
+          movesMade: 1,
+          mistakes: 0,
+          hintsUsed: 0,
+          firstMove: 'Rd8#',
+          ratingBefore: settings.puzzleRating,
+          ratingGain: 18,
+          nextIndex: settings.puzzleIndex,
+        );
 
     return Scaffold(
       backgroundColor: p.background,
@@ -682,7 +916,7 @@ class PuzzleCompleteScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  '92%',
+                                  '${r.accuracy}%',
                                   style: AppTypography.display(
                                     size: 28,
                                     color: p.textPrimary,
@@ -715,14 +949,14 @@ class PuzzleCompleteScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  '00:48',
+                                  _puzzleClock(r.time),
                                   style: AppTypography.display(
                                     size: 28,
                                     color: p.textPrimary,
                                   ),
                                 ),
                                 Text(
-                                  'Best: 00:38',
+                                  s.mistakesCount(r.mistakes),
                                   style: AppTypography.body(
                                     size: 9.5,
                                     color: p.textSecondary,
@@ -748,14 +982,14 @@ class PuzzleCompleteScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  '+18',
+                                  '+${r.ratingGain}',
                                   style: AppTypography.display(
                                     size: 28,
                                     color: p.positive,
                                   ),
                                 ),
                                 Text(
-                                  '1219 (+18)',
+                                  '${r.ratingBefore + r.ratingGain} (+${r.ratingGain})',
                                   style: AppTypography.body(
                                     size: 9.5,
                                     color: p.textSecondary,
@@ -790,7 +1024,7 @@ class PuzzleCompleteScreen extends StatelessWidget {
                                   ),
                                 ),
                                 Text(
-                                  '3',
+                                  '${r.movesMade}',
                                   style: AppTypography.display(
                                     size: 26,
                                     color: p.heroTextPrimary,
@@ -811,9 +1045,11 @@ class PuzzleCompleteScreen extends StatelessWidget {
                                   ),
                                 ),
                                 Text(
-                                  '3 ★',
+                                  r.firstMove,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: AppTypography.display(
-                                    size: 26,
+                                    size: 22,
                                     color: p.heroTextPrimary,
                                   ),
                                 ),
@@ -832,7 +1068,9 @@ class PuzzleCompleteScreen extends StatelessWidget {
                                   ),
                                 ),
                                 Text(
-                                  s.medium,
+                                  puzzleDifficultyName(s, r.puzzle.difficulty),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: AppTypography.display(
                                     size: 24,
                                     color: p.heroTextPrimary,
@@ -878,8 +1116,9 @@ class PuzzleCompleteScreen extends StatelessWidget {
                                   onPressed: () {
                                     Navigator.of(context).pushReplacement(
                                       MaterialPageRoute<void>(
-                                        builder: (_) =>
-                                            const ActivePuzzleScreen(),
+                                        builder: (_) => ActivePuzzleScreen(
+                                          puzzleIndex: r.nextIndex,
+                                        ),
                                       ),
                                     );
                                   },

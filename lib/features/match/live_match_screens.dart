@@ -1,61 +1,320 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../../core/chess/chess_ai.dart';
+import '../../core/chess/chess_game.dart';
+import '../../core/localization/app_strings.dart';
 import '../../core/state/app_settings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/brutalist_widgets.dart';
 import '../../core/widgets/chart_widgets.dart';
 import '../../core/widgets/chess_artwork.dart';
+import 'match_controller.dart';
 
-/// Slide 5 — Screen 13: Live Match (`LIVE MATCH` with interactive 8x8 Neo-Brutalist board).
+String formatClock(Duration d) {
+  final int total = (d.inMilliseconds / 1000).ceil();
+  final int m = total ~/ 60;
+  final int s = total % 60;
+  return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+}
+
+String aiLevelName(AppStrings s, AiDifficultyLevel level) => switch (level) {
+      AiDifficultyLevel.beginner => s.beginner,
+      AiDifficultyLevel.easy => s.easy,
+      AiDifficultyLevel.medium => s.medium,
+      AiDifficultyLevel.hard => s.hard,
+      AiDifficultyLevel.expert => s.expert,
+      AiDifficultyLevel.grandmaster => s.grandmaster,
+    };
+
+String endReasonName(AppStrings s, GameEndReason reason) => switch (reason) {
+      GameEndReason.checkmate => s.reasonCheckmate,
+      GameEndReason.stalemate => s.reasonStalemate,
+      GameEndReason.fiftyMoveRule => s.reasonFiftyMove,
+      GameEndReason.threefoldRepetition => s.reasonThreefold,
+      GameEndReason.insufficientMaterial => s.reasonInsufficient,
+      GameEndReason.timeout => s.reasonTimeout,
+      GameEndReason.resignation => s.reasonResignation,
+      GameEndReason.agreement => s.reasonAgreement,
+    };
+
+String sideName(AppStrings s, PieceSide side) =>
+    side == PieceSide.white ? s.whiteSide : s.blackSide;
+
+/// Everything the result screen needs about a finished game.
+class MatchSummary {
+  const MatchSummary({
+    required this.result,
+    required this.game,
+    required this.mode,
+    required this.aiLevel,
+    required this.whiteName,
+    required this.blackName,
+    required this.whiteTimeLeft,
+    required this.blackTimeLeft,
+    this.humanSide,
+  });
+
+  final GameResult result;
+  final ChessGame game;
+  final GameModeType mode;
+  final AiDifficultyLevel aiLevel;
+  final String whiteName;
+  final String blackName;
+  final Duration whiteTimeLeft;
+  final Duration blackTimeLeft;
+
+  /// Set when one human played against the AI.
+  final PieceSide? humanSide;
+}
+
+/// Slide 5 — Screen 13: Live Match with full chess rules.
 class LiveMatchScreen extends StatefulWidget {
-  const LiveMatchScreen({super.key});
+  const LiveMatchScreen({
+    super.key,
+    this.mode,
+    this.aiLevel,
+    this.controller,
+  });
+
+  /// Defaults to the mode and AI level chosen in settings.
+  final GameModeType? mode;
+  final AiDifficultyLevel? aiLevel;
+
+  /// Injected in tests.
+  final MatchController? controller;
 
   @override
   State<LiveMatchScreen> createState() => _LiveMatchScreenState();
 }
 
 class _LiveMatchScreenState extends State<LiveMatchScreen> {
-  late List<BoardPiece?> _board;
-  final List<List<BoardPiece?>> _history = <List<BoardPiece?>>[];
-  int? _selected;
-  int? _lastFrom;
-  int? _lastTo;
+  MatchController? _controller;
+  bool _ownsController = false;
+  bool _resultShown = false;
+
+  MatchController get c => _controller!;
 
   @override
-  void initState() {
-    super.initState();
-    _board = italianMidgameBoard();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_controller != null) return;
+    final AppSettingsController settings = context.settings;
+    if (widget.controller != null) {
+      _controller = widget.controller;
+    } else {
+      final GameModeType mode = widget.mode ?? settings.gameMode;
+      _controller = MatchController(
+        mode: mode,
+        // Online play has no server yet: it uses a medium AI opponent.
+        aiLevel: widget.aiLevel ??
+            (mode == GameModeType.online
+                ? AiDifficultyLevel.medium
+                : settings.aiDifficulty),
+      );
+      _ownsController = true;
+    }
+    c.addListener(_onChange);
   }
 
-  void _onSquareTap(int index) {
-    setState(() {
-      if (_selected == null) {
-        if (_board[index] != null) {
-          _selected = index;
+  @override
+  void dispose() {
+    c.removeListener(_onChange);
+    if (_ownsController) c.dispose();
+    super.dispose();
+  }
+
+  void _onChange() {
+    if (!mounted) return;
+    setState(() {});
+    if (c.isOver && !_resultShown) {
+      _resultShown = true;
+      Future<void>.delayed(const Duration(milliseconds: 1200), () {
+        if (!mounted || !c.isOver) {
+          _resultShown = false;
+          return;
         }
-        return;
-      }
-      if (_selected == index) {
-        _selected = null;
-        return;
-      }
-      // Save snapshot for Undo button and move piece
-      _history.add(List<BoardPiece?>.from(_board));
-      _board[index] = _board[_selected!];
-      _board[_selected!] = null;
-      _lastFrom = _selected;
-      _lastTo = index;
-      _selected = null;
-    });
+        _openResult();
+      });
+    } else if (!c.isOver) {
+      _resultShown = false;
+    }
   }
 
-  void _undoMove() {
-    if (_history.isEmpty) return;
-    setState(() {
-      _board = _history.removeLast();
-      _selected = null;
-    });
+  String _name(PieceSide side) {
+    final AppStrings s = context.strings;
+    if (c.vsAi) return side == c.humanSide ? s.you : s.aiOpponent;
+    return sideName(s, side);
+  }
+
+  String _subtitle(PieceSide side) {
+    final AppStrings s = context.strings;
+    if (c.vsAi && side == c.aiSide) return aiLevelName(s, c.aiLevel);
+    return sideName(s, side);
+  }
+
+  String _initials(PieceSide side) {
+    if (c.vsAi && side == c.aiSide) return 'AI';
+    return _name(side).characters.first.toUpperCase();
+  }
+
+  MatchSummary _summary() => MatchSummary(
+        result: c.result!,
+        game: c.game,
+        mode: c.mode,
+        aiLevel: c.aiLevel,
+        whiteName: _name(PieceSide.white),
+        blackName: _name(PieceSide.black),
+        whiteTimeLeft: c.timeLeft(PieceSide.white),
+        blackTimeLeft: c.timeLeft(PieceSide.black),
+        humanSide: c.vsAi ? c.humanSide : null,
+      );
+
+  void _openResult() {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => MatchFinishedScreen(summary: _summary()),
+      ),
+    );
+  }
+
+  void _openAnalysis() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => GameAnalysisScreen(game: c.game),
+      ),
+    );
+  }
+
+  Future<void> _confirmResign() async {
+    if (c.isOver) return;
+    final AppStrings s = context.strings;
+    final bool? yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.resign),
+        content: Text(s.resignConfirm),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(s.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(s.resign),
+          ),
+        ],
+      ),
+    );
+    if (yes == true) c.resign();
+  }
+
+  Future<void> _offerDraw() async {
+    if (c.isOver) return;
+    final AppStrings s = context.strings;
+    if (c.vsAi) {
+      if (c.aiAcceptsDraw()) {
+        c.agreeDraw();
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(s.aiDeclinedDraw)),
+        );
+      }
+      return;
+    }
+    final bool? yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        content: Text(s.drawOfferFrom(sideName(s, c.turn))),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(s.decline),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(s.accept),
+          ),
+        ],
+      ),
+    );
+    if (yes == true) c.agreeDraw();
+  }
+
+  void _showMenu() {
+    final AppStrings s = context.strings;
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) {
+        Widget item(IconData icon, String label, VoidCallback onTap) =>
+            ListTile(
+              leading: Icon(icon),
+              title: Text(label),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                onTap();
+              },
+            );
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              item(Icons.refresh, s.newGame, c.newGame),
+              item(Icons.swap_vert, s.flipBoard, c.flipBoard),
+              item(Icons.analytics_outlined, s.gameAnalysis, _openAnalysis),
+              if (!c.isOver) ...[
+                item(Icons.handshake_outlined, s.offerDraw, _offerDraw),
+                item(Icons.outlined_flag, s.resign, _confirmResign),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showMoves() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(ctx).size.height * 0.6,
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: MoveHistoryTable(game: c.game),
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _statusText(AppStrings s) {
+    final GameResult? r = c.result;
+    if (r != null) {
+      final String who = r.isDraw ? s.draw : '${sideName(s, r.winner!)} ${s.winsRight}';
+      return '${s.gameOver} · $who · ${endReasonName(s, r.reason)}';
+    }
+    if (c.aiThinking) return s.aiThinking;
+    final String turn = c.vsAi && c.turn == c.humanSide
+        ? s.yourMove
+        : (c.turn == PieceSide.white ? s.whiteToMove : s.blackToMove);
+    return c.checkSquare != null ? '${s.checkLabel} $turn' : turn;
+  }
+
+  Widget _capturedRow(PieceSide side, BuildContext context) {
+    final p = context.palette;
+    final List<BoardPiece> captured = c.game.capturedBy(side);
+    final int balance = c.game.materialBalance;
+    final int lead = side == PieceSide.white ? balance : -balance;
+    return Text(
+      '${captured.map((e) => e.symbol).join(' ')}${lead > 0 ? '  +$lead' : ''}',
+      style: AppTypography.body(size: 13, weight: 600, color: p.textPrimary),
+    );
   }
 
   @override
@@ -63,6 +322,17 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
     final p = context.palette;
     final s = context.strings;
     final settings = context.settings;
+    final PieceSide bottom = c.bottomSide;
+    final PieceSide top = bottom.opposite;
+
+    Widget bar(PieceSide side) => _PlayerClockBar(
+          name: _name(side),
+          elo: _subtitle(side),
+          initials: _initials(side),
+          clock: formatClock(c.timeLeft(side)),
+          clockInverted: !c.isOver && c.turn == side,
+          activeDot: !c.isOver && c.turn == side,
+        );
 
     return Scaffold(
       backgroundColor: p.background,
@@ -74,13 +344,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
               darkBar: true,
               showDivider: false,
               trailing: IconButton(
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const GameAnalysisScreen(),
-                    ),
-                  );
-                },
+                onPressed: _openAnalysis,
                 icon: const Icon(
                   Icons.more_vert,
                   color: AppColors.pureWhite,
@@ -94,40 +358,44 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Opponent Bar (Daniel Kim 1450 | Clock 04:35)
-                    _PlayerClockBar(
-                      name: 'Daniel Kim',
-                      elo: '1450',
-                      initials: 'DK',
-                      clock: '04:35',
-                      clockInverted: true,
-                      activeDot: true,
-                    ),
+                    bar(top),
                     const SizedBox(height: 10),
-
-                    // Interactive 8x8 Chessboard
                     ChessBoardWidget(
-                      board: _board,
+                      key: const ValueKey('live-board'),
+                      board: c.board,
                       boardTheme: settings.boardTheme,
-                      selectedSquare: _selected,
-                      lastMoveFrom: _lastFrom,
-                      lastMoveTo: _lastTo,
-                      onSquareTap: _onSquareTap,
+                      selectedSquare: c.selected,
+                      legalTargets: c.legalTargets,
+                      lastMoveFrom: c.lastFrom,
+                      lastMoveTo: c.lastTo,
+                      checkSquare: c.checkSquare,
+                      flipped: c.flipped,
+                      onSquareTap: c.tapSquare,
                     ),
                     const SizedBox(height: 10),
-
-                    // Player Bar (You 1460 | Clock 04:52)
-                    _PlayerClockBar(
-                      name: s.you,
-                      elo: '1460',
-                      initials: 'Y',
-                      clock: '04:52',
-                      clockInverted: false,
-                      activeDot: true,
-                    ),
-                    const SizedBox(height: 12),
-
-                    // CAPTURED PIECES Strip
+                    bar(bottom),
+                    const SizedBox(height: 10),
+                    if (c.pendingPromotion != null)
+                      _PromotionPicker(
+                        side: c.pendingPromotion!.side,
+                        onPick: c.choosePromotion,
+                        onCancel: c.cancelPromotion,
+                      )
+                    else
+                      Text(
+                        _statusText(s),
+                        key: const ValueKey('match-status'),
+                        textAlign: TextAlign.center,
+                        style: AppTypography.body(
+                          size: 12,
+                          weight: 700,
+                          letterSpacing: 0.4,
+                          color: c.checkSquare != null && !c.isOver
+                              ? p.negative
+                              : p.textPrimary,
+                        ),
+                      ),
+                    const SizedBox(height: 10),
                     BrutalistCard(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
@@ -148,22 +416,10 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
                           const SizedBox(height: 6),
                           Row(
                             children: [
-                              Text(
-                                '♜ ♞ ♟ ♟  +2',
-                                style: AppTypography.body(
-                                  size: 13,
-                                  weight: 600,
-                                  color: p.textPrimary,
-                                ),
-                              ),
+                              Flexible(child: _capturedRow(bottom, context)),
+                              const SizedBox(width: 8),
                               const Spacer(),
-                              Text(
-                                '♗ ♘ ♙ ♙',
-                                style: AppTypography.body(
-                                  size: 13,
-                                  color: p.textSecondary,
-                                ),
-                              ),
+                              Flexible(child: _capturedRow(top, context)),
                             ],
                           ),
                         ],
@@ -173,27 +429,86 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
                 ),
               ),
             ),
-
-            // Bottom 5-icon game toolbar
             _GameBottomToolbar(
-              onAnalysis: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const GameAnalysisScreen(),
-                  ),
-                );
-              },
-              onUndo: _undoMove,
-              onFinish: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const MatchFinishedScreen(),
-                  ),
-                );
-              },
+              onMenu: _showMenu,
+              onMoves: _showMoves,
+              onFlip: c.flipBoard,
+              onUndo: c.undo,
+              onFinish: c.isOver ? _openResult : _confirmResign,
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _PromotionPicker extends StatelessWidget {
+  const _PromotionPicker({
+    required this.side,
+    required this.onPick,
+    required this.onCancel,
+  });
+
+  final PieceSide side;
+  final ValueChanged<ChessPieceType> onPick;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final s = context.strings;
+    const List<ChessPieceType> types = [
+      ChessPieceType.queen,
+      ChessPieceType.rook,
+      ChessPieceType.bishop,
+      ChessPieceType.knight,
+    ];
+    return BrutalistCard(
+      strongBorder: true,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  s.choosePromotion,
+                  style: AppTypography.body(
+                    size: 10,
+                    weight: 700,
+                    letterSpacing: 0.8,
+                    color: p.textSecondary,
+                  ),
+                ),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: onCancel,
+                icon: Icon(Icons.close, size: 18, color: p.textPrimary),
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              for (final ChessPieceType t in types)
+                Expanded(
+                  child: InkWell(
+                    key: ValueKey('promote-${t.name}'),
+                    onTap: () => onPick(t),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Text(
+                        BoardPiece(t, side).symbol,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 34, color: p.textPrimary),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -229,6 +544,8 @@ class _PlayerClockBar extends StatelessWidget {
             children: [
               Text(
                 name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: AppTypography.body(
                   size: 13,
                   weight: 600,
@@ -237,6 +554,8 @@ class _PlayerClockBar extends StatelessWidget {
               ),
               Text(
                 elo,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: AppTypography.body(
                   size: 11,
                   tabular: true,
@@ -278,18 +597,23 @@ class _PlayerClockBar extends StatelessWidget {
 
 class _GameBottomToolbar extends StatelessWidget {
   const _GameBottomToolbar({
-    required this.onAnalysis,
+    required this.onMenu,
+    required this.onMoves,
+    required this.onFlip,
     required this.onUndo,
     required this.onFinish,
   });
 
-  final VoidCallback onAnalysis;
+  final VoidCallback onMenu;
+  final VoidCallback onMoves;
+  final VoidCallback onFlip;
   final VoidCallback onUndo;
   final VoidCallback onFinish;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final s = context.strings;
     return Container(
       height: 58,
       decoration: BoxDecoration(
@@ -300,15 +624,19 @@ class _GameBottomToolbar extends StatelessWidget {
         children: [
           Expanded(
             child: IconButton(
-              onPressed: onAnalysis,
+              key: const ValueKey('toolbar-menu'),
+              tooltip: s.newGame,
+              onPressed: onMenu,
               icon: Icon(Icons.menu, color: p.textPrimary, size: 20),
             ),
           ),
           Expanded(
             child: IconButton(
-              onPressed: onAnalysis,
+              key: const ValueKey('toolbar-moves'),
+              tooltip: s.moveHistory,
+              onPressed: onMoves,
               icon: Icon(
-                Icons.chat_bubble_outline,
+                Icons.format_list_numbered,
                 color: p.textPrimary,
                 size: 19,
               ),
@@ -316,26 +644,34 @@ class _GameBottomToolbar extends StatelessWidget {
           ),
           Expanded(
             child: Center(
-              child: Container(
-                width: 44,
-                height: 44,
-                color: p.navActiveFill,
-                child: Icon(
-                  Icons.grid_view_sharp,
-                  color: p.navActiveIcon,
-                  size: 20,
+              child: InkWell(
+                key: const ValueKey('toolbar-flip'),
+                onTap: onFlip,
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  color: p.navActiveFill,
+                  child: Icon(
+                    Icons.swap_vert,
+                    color: p.navActiveIcon,
+                    size: 20,
+                  ),
                 ),
               ),
             ),
           ),
           Expanded(
             child: IconButton(
+              key: const ValueKey('toolbar-undo'),
+              tooltip: s.undo,
               onPressed: onUndo,
               icon: Icon(Icons.undo, color: p.textPrimary, size: 20),
             ),
           ),
           Expanded(
             child: IconButton(
+              key: const ValueKey('toolbar-resign'),
+              tooltip: s.resign,
               onPressed: onFinish,
               icon: Icon(Icons.outlined_flag, color: p.textPrimary, size: 20),
             ),
@@ -346,53 +682,235 @@ class _GameBottomToolbar extends StatelessWidget {
   }
 }
 
-/// Slide 5 — Screen 14: Game Analysis (`EVALUATION +1.35`, `SUGGESTED MOVE`, `MOVE HISTORY`).
-class GameAnalysisScreen extends StatelessWidget {
-  const GameAnalysisScreen({super.key});
+/// Numbered two-column move list. [onTapPly] receives the ply count after
+/// the tapped move (1 = after white's first move).
+class MoveHistoryTable extends StatelessWidget {
+  const MoveHistoryTable({
+    super.key,
+    required this.game,
+    this.currentPly,
+    this.onTapPly,
+  });
+
+  final ChessGame game;
+  final int? currentPly;
+  final ValueChanged<int>? onTapPly;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = context.strings;
+    final List<PlayedMove> moves = game.moves;
 
-    const List<({int num, String white, String black, bool starBlack})> moves = [
-      (num: 1, white: 'e4', black: 'e5', starBlack: false),
-      (num: 2, white: 'Nf3', black: 'Nc6', starBlack: false),
-      (num: 3, white: 'Bc4', black: 'Nf6', starBlack: true),
-      (num: 4, white: 'd3', black: 'd6', starBlack: false),
-      (num: 5, white: 'c3', black: 'Be7', starBlack: false),
-      (num: 6, white: 'O-O', black: 'O-O', starBlack: false),
-      (num: 7, white: 'Re1', black: 'a6', starBlack: false),
-      (num: 8, white: 'Bb3', black: 'b5', starBlack: true),
-      (num: 9, white: 'Nbd2', black: 'Re8', starBlack: false),
+    Widget cell(int ply, String san, double weight) {
+      final bool current = currentPly == ply;
+      return InkWell(
+        onTap: onTapPly == null ? null : () => onTapPly!(ply),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          color: current ? p.invertedFill : null,
+          child: Text(
+            san,
+            style: AppTypography.body(
+              size: 12.5,
+              weight: weight,
+              color: current ? p.invertedText : p.textPrimary,
+            ),
+          ),
+        ),
+      );
+    }
+
+    final List<Widget> rows = <Widget>[];
+    int ply = 0;
+    for (final pair in game.movePairs) {
+      final int? whitePly = pair.white == null ? null : ++ply;
+      final int? blackPly = pair.black == null ? null : ++ply;
+      rows.add(Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 30,
+              child: Text(
+                '${pair.number}.',
+                style: AppTypography.body(
+                  size: 12,
+                  tabular: true,
+                  color: p.textSecondary,
+                ),
+              ),
+            ),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: whitePly == null
+                    ? const SizedBox.shrink()
+                    : cell(whitePly, pair.white!, 600),
+              ),
+            ),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: blackPly == null
+                    ? const SizedBox.shrink()
+                    : cell(blackPly, pair.black!, 500),
+              ),
+            ),
+          ],
+        ),
+      ));
+    }
+    assert(ply == moves.length);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          s.moveHistory,
+          style: AppTypography.body(
+            size: 10,
+            weight: 700,
+            letterSpacing: 0.8,
+            color: p.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 10),
+        if (rows.isEmpty)
+          Text(
+            s.noMovesYet,
+            style: AppTypography.body(size: 12, color: p.textSecondary),
+          )
+        else
+          ...rows,
+      ],
+    );
+  }
+}
+
+/// Sample game shown when Analysis is opened outside a live match.
+ChessGame sampleAnalysisGame() => ChessGame.fromMoves(const [
+      'e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6', 'd3', 'd6', 'c3', 'Be7', //
+      'O-O', 'O-O', 'Re1', 'a6', 'Bb3', 'b5', 'Nbd2', 'Re8',
+    ]);
+
+/// Slide 5 — Screen 14: Game Analysis with engine evaluation, best move
+/// and a navigable move history.
+class GameAnalysisScreen extends StatefulWidget {
+  const GameAnalysisScreen({super.key, this.game});
+
+  /// The game to review; a sample game when null.
+  final ChessGame? game;
+
+  @override
+  State<GameAnalysisScreen> createState() => _GameAnalysisScreenState();
+}
+
+class _GameAnalysisScreenState extends State<GameAnalysisScreen> {
+  late final ChessGame _game = widget.game ?? sampleAnalysisGame();
+  late int _ply = _game.moves.length;
+  String? _bestUci;
+  int? _scoreWhite;
+  bool _analysing = false;
+  bool _showBest = false;
+  int _request = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _analyse(initial: true);
+  }
+
+  ChessPosition get _position => _game.positions[_ply];
+
+  Future<void> _analyse({bool initial = false}) async {
+    final int req = ++_request;
+    final ChessPosition pos = _position;
+    _analysing = true;
+    _bestUci = null;
+    _scoreWhite = null;
+    if (pos.legalMoves.isEmpty) {
+      _analysing = false;
+      _scoreWhite = pos.isInCheck()
+          ? (pos.sideToMove == PieceSide.white
+              ? -ChessAi.mateScore
+              : ChessAi.mateScore)
+          : 0;
+    }
+    if (!initial) setState(() {});
+    if (!_analysing) return;
+    final (String?, int) r = await compute(ChessAi.analyse, pos.fen);
+    if (!mounted || req != _request) return;
+    setState(() {
+      _analysing = false;
+      _bestUci = r.$1;
+      _scoreWhite = r.$2;
+    });
+  }
+
+  void _goTo(int ply) {
+    final int clamped = ply.clamp(0, _game.moves.length);
+    if (clamped == _ply) return;
+    setState(() {
+      _ply = clamped;
+      _showBest = false;
+    });
+    _analyse();
+  }
+
+  String _evalText() {
+    final int? sc = _scoreWhite;
+    if (sc == null) return '…';
+    if (sc.abs() > ChessAi.mateThreshold) {
+      final int plies = ChessAi.mateScore - sc.abs();
+      return '${sc > 0 ? '+' : '-'}M${(plies + 1) ~/ 2}';
+    }
+    final double pawns = sc / 100;
+    return '${pawns >= 0 ? '+' : ''}${pawns.toStringAsFixed(2)}';
+  }
+
+  String _evalCaption(AppStrings s) {
+    final int? sc = _scoreWhite;
+    if (sc == null) return s.analysing;
+    if (sc.abs() > ChessAi.mateThreshold) {
+      final int plies = ChessAi.mateScore - sc.abs();
+      return '${sc > 0 ? s.whiteSide : s.blackSide}: ${s.mateIn((plies + 1) ~/ 2)}';
+    }
+    if (sc.abs() < 30) return s.equalPosition;
+    return sc > 0 ? s.advantageWhite : s.advantageBlack;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final s = context.strings;
+    final settings = context.settings;
+    final ChessPosition pos = _position;
+    final ChessMove? best = _bestUci == null ? null : pos.parseMove(_bestUci!);
+    final String bestSan = best == null ? '—' : pos.toSan(best);
+    final List<double> curve = <double>[
+      for (int i = 0; i <= _ply; i++)
+        () {
+          final ChessPosition q = _game.positions[i];
+          final int e = ChessAi.evaluate(q);
+          final int w = q.sideToMove == PieceSide.white ? e : -e;
+          return (w / 100).clamp(-10, 10).toDouble();
+        }(),
     ];
+    final PlayedMove? shown = _ply == 0 ? null : _game.moves[_ply - 1];
 
     return Scaffold(
       backgroundColor: p.background,
       body: SafeArea(
         child: Column(
           children: [
-            BrutalistTopBar(
-              title: s.gameAnalysis,
-              showBack: true,
-              trailing: IconButton(
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const MatchFinishedScreen(),
-                    ),
-                  );
-                },
-                icon: Icon(Icons.more_vert, color: p.textPrimary, size: 20),
-              ),
-            ),
+            BrutalistTopBar(title: s.gameAnalysis, showBack: true),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // EVALUATION Card (`+1.35 Advantage White`)
                     BrutalistCard(
                       padding: const EdgeInsets.all(14),
                       child: Row(
@@ -412,15 +930,20 @@ class GameAnalysisScreen extends StatelessWidget {
                                   ),
                                 ),
                                 const SizedBox(height: 6),
-                                Text(
-                                  '+1.35',
-                                  style: AppTypography.display(
-                                    size: 38,
-                                    color: p.textPrimary,
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    _evalText(),
+                                    key: const ValueKey('analysis-eval'),
+                                    style: AppTypography.display(
+                                      size: 38,
+                                      color: p.textPrimary,
+                                    ),
                                   ),
                                 ),
                                 Text(
-                                  s.advantageWhite,
+                                  _evalCaption(s),
                                   style: AppTypography.body(
                                     size: 11,
                                     color: p.textSecondary,
@@ -432,7 +955,7 @@ class GameAnalysisScreen extends StatelessWidget {
                           Expanded(
                             flex: 3,
                             child: SparklineChart(
-                              values: const [0.1, 0.4, 0.2, 0.8, 1.1, 0.9, 1.35],
+                              values: curve.length < 2 ? [0, ...curve] : curve,
                               lineColor: p.textPrimary,
                               fillUnder: true,
                               showGrid: true,
@@ -444,8 +967,18 @@ class GameAnalysisScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 12),
-
-                    // SUGGESTED MOVE Card (`★ Bc4 Good Move` + Isometric board)
+                    ChessBoardWidget(
+                      board: pos.board,
+                      boardTheme: settings.boardTheme,
+                      lastMoveFrom: shown?.move.from,
+                      lastMoveTo: shown?.move.to,
+                      checkSquare:
+                          pos.isInCheck() ? pos.kingSquare(pos.sideToMove) : null,
+                      hintSquares: _showBest && best != null
+                          ? {best.from, best.to}
+                          : const <int>{},
+                    ),
+                    const SizedBox(height: 12),
                     BrutalistCard(
                       padding: const EdgeInsets.all(14),
                       child: Row(
@@ -472,17 +1005,24 @@ class GameAnalysisScreen extends StatelessWidget {
                                       color: p.textPrimary,
                                     ),
                                     const SizedBox(width: 6),
-                                    Text(
-                                      'Bc4',
-                                      style: AppTypography.display(
-                                        size: 28,
-                                        color: p.textPrimary,
+                                    Flexible(
+                                      child: Text(
+                                        _analysing ? '…' : bestSan,
+                                        key: const ValueKey('analysis-best'),
+                                        style: AppTypography.display(
+                                          size: 28,
+                                          color: p.textPrimary,
+                                        ),
                                       ),
                                     ),
                                   ],
                                 ),
                                 Text(
-                                  s.goodMove,
+                                  _analysing
+                                      ? s.analysing
+                                      : (pos.legalMoves.isEmpty
+                                          ? s.gameIsOver
+                                          : '${sideName(s, pos.sideToMove)} · ${s.goodMove}'),
                                   style: AppTypography.body(
                                     size: 11,
                                     color: p.textSecondary,
@@ -490,10 +1030,12 @@ class GameAnalysisScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 10),
                                 BrutalistButton(
-                                  label: s.viewAllSuggestions,
+                                  label: s.showOnBoard,
                                   showArrow: false,
                                   height: 34,
-                                  onPressed: () {},
+                                  onPressed: best == null
+                                      ? null
+                                      : () => setState(() => _showBest = !_showBest),
                                 ),
                               ],
                             ),
@@ -504,81 +1046,15 @@ class GameAnalysisScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 12),
-
-                    // MOVE HISTORY 2-column table
                     BrutalistCard(
                       padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            s.moveHistory,
-                            style: AppTypography.body(
-                              size: 10,
-                              weight: 700,
-                              letterSpacing: 0.8,
-                              color: p.textSecondary,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          ...moves.map(
-                            (m) => Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 4),
-                              child: Row(
-                                children: [
-                                  SizedBox(
-                                    width: 24,
-                                    child: Text(
-                                      '${m.num}.',
-                                      style: AppTypography.body(
-                                        size: 12,
-                                        tabular: true,
-                                        color: p.textSecondary,
-                                      ),
-                                    ),
-                                  ),
-                                  Expanded(
-                                    child: Text(
-                                      m.white,
-                                      style: AppTypography.body(
-                                        size: 12.5,
-                                        weight: 600,
-                                        color: p.textPrimary,
-                                      ),
-                                    ),
-                                  ),
-                                  Expanded(
-                                    child: Row(
-                                      children: [
-                                        if (m.starBlack) ...[
-                                          Icon(
-                                            Icons.star_border,
-                                            size: 13,
-                                            color: p.textPrimary,
-                                          ),
-                                          const SizedBox(width: 4),
-                                        ],
-                                        Text(
-                                          m.black,
-                                          style: AppTypography.body(
-                                            size: 12.5,
-                                            weight: 500,
-                                            color: p.textPrimary,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
+                      child: MoveHistoryTable(
+                        game: _game,
+                        currentPly: _ply,
+                        onTapPly: _goTo,
                       ),
                     ),
                     const SizedBox(height: 12),
-
-                    // `<` | ANALYSIS BOARD | `>` Bar
                     Row(
                       children: [
                         Container(
@@ -588,7 +1064,8 @@ class GameAnalysisScreen extends StatelessWidget {
                             border: Border.all(color: p.border, width: 1),
                           ),
                           child: IconButton(
-                            onPressed: () {},
+                            key: const ValueKey('analysis-prev'),
+                            onPressed: _ply > 0 ? () => _goTo(_ply - 1) : null,
                             icon: Icon(
                               Icons.chevron_left,
                               color: p.textPrimary,
@@ -606,7 +1083,7 @@ class GameAnalysisScreen extends StatelessWidget {
                               size: 16,
                               color: p.invertedText,
                             ),
-                            onPressed: () => Navigator.of(context).pop(),
+                            onPressed: () => Navigator.of(context).maybePop(),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -617,7 +1094,10 @@ class GameAnalysisScreen extends StatelessWidget {
                             border: Border.all(color: p.border, width: 1),
                           ),
                           child: IconButton(
-                            onPressed: () {},
+                            key: const ValueKey('analysis-next'),
+                            onPressed: _ply < _game.moves.length
+                                ? () => _goTo(_ply + 1)
+                                : null,
                             icon: Icon(
                               Icons.chevron_right,
                               color: p.textPrimary,
@@ -630,17 +1110,6 @@ class GameAnalysisScreen extends StatelessWidget {
                 ),
               ),
             ),
-            _GameBottomToolbar(
-              onAnalysis: () {},
-              onUndo: () {},
-              onFinish: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const MatchFinishedScreen(),
-                  ),
-                );
-              },
-            ),
           ],
         ),
       ),
@@ -648,14 +1117,61 @@ class GameAnalysisScreen extends StatelessWidget {
   }
 }
 
-/// Slide 5 — Screen 15: Match Finished (`YOU WIN!`, `RATING EARNED +18`, `GAME SUMMARY`).
+/// Slide 5 — Screen 15: Match Finished with the real result.
 class MatchFinishedScreen extends StatelessWidget {
-  const MatchFinishedScreen({super.key});
+  const MatchFinishedScreen({super.key, this.summary});
+
+  /// Null shows a sample win (design preview).
+  final MatchSummary? summary;
+
+  MatchSummary _sample(AppStrings s) {
+    final ChessGame g = ChessGame.fromMoves(const ['e4', 'e5', 'Bc4', 'Nc6', 'Qh5', 'Nf6', 'Qxf7#']);
+    return MatchSummary(
+      result: g.result!,
+      game: g,
+      mode: GameModeType.ai,
+      aiLevel: AiDifficultyLevel.medium,
+      whiteName: s.you,
+      blackName: s.aiOpponent,
+      whiteTimeLeft: const Duration(minutes: 9, seconds: 12),
+      blackTimeLeft: const Duration(minutes: 9, seconds: 40),
+      humanSide: PieceSide.white,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = context.strings;
+    final MatchSummary sum = summary ?? _sample(s);
+    final GameResult r = sum.result;
+    final PieceSide? human = sum.humanSide;
+
+    final String left;
+    final String right;
+    final String subtitle;
+    if (r.isDraw) {
+      left = s.drawLeft;
+      right = s.drawRight;
+      subtitle = s.drawSubtitle;
+    } else if (human != null) {
+      final bool won = r.winner == human;
+      left = won ? s.youWinLeft : s.youLostLeft;
+      right = won ? s.youWinRight : s.youLostRight;
+      subtitle = won ? s.greatGameSubtitle : s.lostSubtitle;
+    } else {
+      left = r.winner == PieceSide.white ? s.whiteWinsLeft : s.blackWinsLeft;
+      right = s.winsRight;
+      subtitle = s.sideWonSubtitle;
+    }
+    final PieceSide kingSide = r.winner ?? PieceSide.white;
+
+    int count(PieceSide side, bool Function(PlayedMove) test) =>
+        sum.game.moves.where((m) => m.side == side && test(m)).length;
+    String statusFor(PieceSide side) =>
+        r.isDraw ? s.draw : (r.winner == side ? s.win : s.defeated);
+    Color statusColor(PieceSide side) =>
+        r.isDraw ? p.textSecondary : (r.winner == side ? p.positive : p.negative);
 
     return Scaffold(
       backgroundColor: p.background,
@@ -664,7 +1180,6 @@ class MatchFinishedScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Dark hero victory banner
               Container(
                 color: AppColors.jetBlack,
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
@@ -674,17 +1189,20 @@ class MatchFinishedScreen extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const SizedBox(width: 36),
-                        Text(
-                          s.matchFinished,
-                          style: AppTypography.body(
-                            size: 12,
-                            weight: 600,
-                            letterSpacing: 1.4,
-                            color: AppColors.pureWhite,
+                        Flexible(
+                          child: Text(
+                            s.matchFinished,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.body(
+                              size: 12,
+                              weight: 600,
+                              letterSpacing: 1.4,
+                              color: AppColors.pureWhite,
+                            ),
                           ),
                         ),
                         IconButton(
-                          onPressed: () => Navigator.of(context).pop(),
+                          onPressed: () => Navigator.of(context).maybePop(),
                           icon: const Icon(
                             Icons.close,
                             color: AppColors.pureWhite,
@@ -705,7 +1223,7 @@ class MatchFinishedScreen extends StatelessWidget {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Text(
-                                  s.youWinLeft,
+                                  left,
                                   style: AppTypography.display(
                                     size: 56,
                                     color: AppColors.pureWhite,
@@ -713,7 +1231,7 @@ class MatchFinishedScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(width: 90),
                                 Text(
-                                  s.youWinRight,
+                                  right,
                                   style: AppTypography.display(
                                     size: 56,
                                     color: AppColors.pureWhite,
@@ -722,17 +1240,18 @@ class MatchFinishedScreen extends StatelessWidget {
                               ],
                             ),
                           ),
-                          const SculptedChessPiece(
+                          SculptedChessPiece(
                             type: ChessPieceType.king,
-                            side: PieceSide.white,
+                            side: kingSide,
                             size: 124,
-                            withConfetti: true,
+                            withConfetti: !r.isDraw &&
+                                (human == null || r.winner == human),
                           ),
                           Positioned(
                             left: 0,
                             bottom: 4,
                             child: Text(
-                              s.greatGameSubtitle,
+                              subtitle,
                               style: AppTypography.body(
                                 size: 10.5,
                                 height: 1.35,
@@ -746,86 +1265,37 @@ class MatchFinishedScreen extends StatelessWidget {
                   ],
                 ),
               ),
-
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // 2 stat cards: RATING EARNED | PERFORMANCE
                     Row(
                       children: [
                         Expanded(
-                          child: BrutalistCard(
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              children: [
-                                Text(
-                                  s.ratingEarned,
-                                  style: AppTypography.body(
-                                    size: 9.5,
-                                    weight: 700,
-                                    color: p.textSecondary,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  '+18',
-                                  style: AppTypography.display(
-                                    size: 36,
-                                    color: p.textPrimary,
-                                  ),
-                                ),
-                                Text(
-                                  '1460 → 1478',
-                                  style: AppTypography.body(
-                                    size: 11,
-                                    tabular: true,
-                                    color: p.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
+                          child: _StatCard(
+                            label: s.resultLabel,
+                            value: r.score,
+                            caption: r.isDraw
+                                ? s.draw
+                                : '${sideName(s, r.winner!)} ${s.winsRight}',
                           ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: BrutalistCard(
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              children: [
-                                Text(
-                                  s.performanceLabel,
-                                  style: AppTypography.body(
-                                    size: 9.5,
-                                    weight: 700,
-                                    color: p.textSecondary,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  '92.4%',
-                                  style: AppTypography.display(
-                                    size: 36,
-                                    color: p.textPrimary,
-                                  ),
-                                ),
-                                Text(
-                                  s.excellent,
-                                  style: AppTypography.body(
-                                    size: 11,
-                                    color: p.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
+                          child: _StatCard(
+                            label: s.reasonLabel,
+                            value: endReasonName(s, r.reason),
+                            caption: sum.mode == GameModeType.ai ||
+                                    sum.mode == GameModeType.online
+                                ? '${s.aiOpponent} · ${aiLevelName(s, sum.aiLevel)}'
+                                : s.localPassPlay,
+                            valueSize: 20,
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 12),
-
-                    // GAME SUMMARY comparison table
                     BrutalistCard(
                       padding: const EdgeInsets.all(14),
                       child: Column(
@@ -843,120 +1313,140 @@ class MatchFinishedScreen extends StatelessWidget {
                           const SizedBox(height: 12),
                           Row(
                             children: [
-                              const PlayerAvatar(initials: 'Y', size: 34),
-                              const SizedBox(width: 8),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    s.you,
-                                    style: AppTypography.body(
-                                      size: 12,
-                                      weight: 600,
-                                      color: p.textPrimary,
-                                    ),
-                                  ),
-                                  Text(
-                                    '1478',
-                                    style: AppTypography.body(
-                                      size: 11,
-                                      tabular: true,
-                                      color: p.textSecondary,
-                                    ),
-                                  ),
-                                  Text(
-                                    s.win,
-                                    style: AppTypography.body(
-                                      size: 9.5,
-                                      weight: 700,
-                                      color: p.positive,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const Spacer(),
-                              Column(
-                                children: [
-                                  Text(
-                                    '1 - 0',
-                                    style: AppTypography.display(
-                                      size: 26,
-                                      color: p.textPrimary,
-                                    ),
-                                  ),
-                                  Text(
-                                    s.win,
-                                    style: AppTypography.body(
-                                      size: 9,
-                                      weight: 700,
-                                      color: p.positive,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const Spacer(),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text(
-                                    'Daniel Kim',
-                                    style: AppTypography.body(
-                                      size: 12,
-                                      weight: 600,
-                                      color: p.textPrimary,
-                                    ),
-                                  ),
-                                  Text(
-                                    '1450',
-                                    style: AppTypography.body(
-                                      size: 11,
-                                      tabular: true,
-                                      color: p.textSecondary,
-                                    ),
-                                  ),
-                                  Text(
-                                    s.defeated,
-                                    style: AppTypography.body(
-                                      size: 9.5,
-                                      weight: 700,
-                                      color: p.negative,
-                                    ),
-                                  ),
-                                ],
+                              PlayerAvatar(
+                                initials: sum.whiteName.characters.first.toUpperCase(),
+                                size: 34,
                               ),
                               const SizedBox(width: 8),
-                              const PlayerAvatar(initials: 'DK', size: 34),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      sum.whiteName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTypography.body(
+                                        size: 12,
+                                        weight: 600,
+                                        color: p.textPrimary,
+                                      ),
+                                    ),
+                                    Text(
+                                      s.whiteSide,
+                                      style: AppTypography.body(
+                                        size: 11,
+                                        color: p.textSecondary,
+                                      ),
+                                    ),
+                                    Text(
+                                      statusFor(PieceSide.white),
+                                      style: AppTypography.body(
+                                        size: 9.5,
+                                        weight: 700,
+                                        color: statusColor(PieceSide.white),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Text(
+                                r.score,
+                                style: AppTypography.display(
+                                  size: 24,
+                                  color: p.textPrimary,
+                                ),
+                              ),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      sum.blackName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTypography.body(
+                                        size: 12,
+                                        weight: 600,
+                                        color: p.textPrimary,
+                                      ),
+                                    ),
+                                    Text(
+                                      s.blackSide,
+                                      style: AppTypography.body(
+                                        size: 11,
+                                        color: p.textSecondary,
+                                      ),
+                                    ),
+                                    Text(
+                                      statusFor(PieceSide.black),
+                                      style: AppTypography.body(
+                                        size: 9.5,
+                                        weight: 700,
+                                        color: statusColor(PieceSide.black),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              PlayerAvatar(
+                                initials: sum.blackName.characters.first.toUpperCase(),
+                                size: 34,
+                              ),
                             ],
                           ),
                           const Divider(height: 20),
                           _SummaryRow(
-                            left: '92.4%',
-                            label: s.accuracy,
-                            right: '78.6%',
-                          ),
-                          _SummaryRow(
-                            left: '3',
-                            label: s.brilliantMoves,
-                            right: '1',
-                          ),
-                          _SummaryRow(
-                            left: '1',
-                            label: s.blunders,
-                            right: '2',
-                          ),
-                          _SummaryRow(
-                            left: '36',
+                            left: '${count(PieceSide.white, (_) => true)}',
                             label: s.movesLabel,
-                            right: '36',
+                            right: '${count(PieceSide.black, (_) => true)}',
+                          ),
+                          _SummaryRow(
+                            left: '${count(PieceSide.white, (m) => m.move.isCapture)}',
+                            label: s.capturesLabel,
+                            right: '${count(PieceSide.black, (m) => m.move.isCapture)}',
+                          ),
+                          _SummaryRow(
+                            left: '${count(PieceSide.white, (m) => m.san.contains('+') || m.san.contains('#'))}',
+                            label: s.checksLabel,
+                            right: '${count(PieceSide.black, (m) => m.san.contains('+') || m.san.contains('#'))}',
+                          ),
+                          _SummaryRow(
+                            left: formatClock(sum.whiteTimeLeft),
+                            label: s.timeLeftLabel,
+                            right: formatClock(sum.blackTimeLeft),
                           ),
                         ],
                       ),
                     ),
                     const SizedBox(height: 14),
                     BrutalistButton(
+                      label: s.gameAnalysis,
+                      outlined: true,
+                      trailingIcon: Icons.analytics_outlined,
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => GameAnalysisScreen(game: sum.game),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    BrutalistButton(
                       label: s.shareResult,
                       trailingIcon: Icons.share_outlined,
-                      onPressed: () {},
+                      onPressed: () async {
+                        final String pgn = '[White "${sum.whiteName}"]\n'
+                            '[Black "${sum.blackName}"]\n'
+                            '[Result "${r.score}"]\n\n${sum.game.pgn}\n';
+                        await Clipboard.setData(ClipboardData(text: pgn));
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(s.pgnCopied)),
+                        );
+                      },
                     ),
                     const SizedBox(height: 10),
                     BrutalistButton(
@@ -966,7 +1456,10 @@ class MatchFinishedScreen extends StatelessWidget {
                       onPressed: () {
                         Navigator.of(context).pushReplacement(
                           MaterialPageRoute<void>(
-                            builder: (_) => const LiveMatchScreen(),
+                            builder: (_) => LiveMatchScreen(
+                              mode: sum.mode,
+                              aiLevel: sum.aiLevel,
+                            ),
                           ),
                         );
                       },
@@ -977,6 +1470,61 @@ class MatchFinishedScreen extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _StatCard extends StatelessWidget {
+  const _StatCard({
+    required this.label,
+    required this.value,
+    required this.caption,
+    this.valueSize = 36,
+  });
+
+  final String label;
+  final String value;
+  final String caption;
+  final double valueSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return BrutalistCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        children: [
+          Text(
+            label,
+            style: AppTypography.body(
+              size: 9.5,
+              weight: 700,
+              color: p.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 40,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value,
+                style: AppTypography.display(
+                  size: valueSize,
+                  color: p.textPrimary,
+                ),
+              ),
+            ),
+          ),
+          Text(
+            caption,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: AppTypography.body(size: 11, color: p.textSecondary),
+          ),
+        ],
       ),
     );
   }

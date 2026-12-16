@@ -3,19 +3,13 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../chess/piece.dart';
 import '../state/app_settings.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 
-enum ChessPieceType { king, queen, rook, bishop, knight, pawn }
+export '../chess/piece.dart';
 
-enum PieceSide { white, black }
-
-class BoardPiece {
-  const BoardPiece(this.type, this.side);
-  final ChessPieceType type;
-  final PieceSide side;
-}
 
 /// Sculpted high-contrast monochrome 3D-shaded chess piece illustration.
 /// Used across Splash, Onboarding, Auth, Dashboard, Academy, Puzzles, and Profile.
@@ -507,6 +501,9 @@ class ChessBoardWidget extends StatelessWidget {
     this.legalTargets = const <int>{},
     this.lastMoveFrom,
     this.lastMoveTo,
+    this.checkSquare,
+    this.hintSquares = const <int>{},
+    this.flipped = false,
     this.showCoordinates = true,
     this.onSquareTap,
   });
@@ -518,14 +515,27 @@ class ChessBoardWidget extends StatelessWidget {
   final Set<int> legalTargets;
   final int? lastMoveFrom;
   final int? lastMoveTo;
+
+  /// Square of a king in check (drawn in red).
+  final int? checkSquare;
+
+  /// Squares to emphasise, e.g. a hint or a suggested move.
+  final Set<int> hintSquares;
+
+  /// Draws the board from black's side (a8 bottom-right).
+  final bool flipped;
   final bool showCoordinates;
+
+  /// Called with the real board square (0 = a8), regardless of [flipped].
   final ValueChanged<int>? onSquareTap;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final (Color lightSq, Color darkSq) = boardTheme.colors;
-    const List<String> files = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+    final List<String> files = flipped
+        ? const ['H', 'G', 'F', 'E', 'D', 'C', 'B', 'A']
+        : const ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -565,7 +575,7 @@ class ChessBoardWidget extends StatelessWidget {
                       return Expanded(
                         child: Center(
                           child: Text(
-                            '${8 - row}',
+                            '${flipped ? row + 1 : 8 - row}',
                             style: AppTypography.body(
                               size: 9,
                               weight: 600,
@@ -592,7 +602,8 @@ class ChessBoardWidget extends StatelessWidget {
                       crossAxisCount: 8,
                     ),
                     itemCount: 64,
-                    itemBuilder: (context, index) {
+                    itemBuilder: (context, cell) {
+                      final int index = flipped ? 63 - cell : cell;
                       final int row = index ~/ 8;
                       final int col = index % 8;
                       final bool isLight = (row + col).isEven;
@@ -608,9 +619,21 @@ class ChessBoardWidget extends StatelessWidget {
                           squareColor,
                         );
                       }
+                      if (hintSquares.contains(index)) {
+                        squareColor = Color.alphaBlend(
+                          AppColors.emerald.withValues(alpha: 0.45),
+                          squareColor,
+                        );
+                      }
                       if (isSelected) {
                         squareColor = Color.alphaBlend(
                           AppColors.boardHighlight,
+                          squareColor,
+                        );
+                      }
+                      if (checkSquare == index) {
+                        squareColor = Color.alphaBlend(
+                          const Color(0xB3E53935),
                           squareColor,
                         );
                       }

@@ -25,11 +25,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     final p = context.palette;
     final s = context.strings;
 
-    final List<String> topTabs = [
-      s.overview,
-      s.gameHistory,
-      s.performanceCaps,
-    ];
+    final List<String> topTabs = [s.overview, s.gameHistory, s.performanceCaps];
 
     return SafeArea(
       child: Column(
@@ -84,9 +80,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             child: switch (_sectionIndex) {
               0 => const _AnalyticsOverviewBody(),
               1 => _GameHistoryBody(
-                  filter: _historyFilter,
-                  onFilterChanged: (v) => setState(() => _historyFilter = v),
-                ),
+                filter: _historyFilter,
+                onFilterChanged: (v) => setState(() => _historyFilter = v),
+              ),
               _ => const _PerformanceBody(),
             },
           ),
@@ -156,36 +152,40 @@ class _AnalyticsOverviewBody extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.baseline,
-                            textBaseline: TextBaseline.alphabetic,
-                            children: [
-                              Text(
-                                '1460',
-                                style: AppTypography.display(
-                                  size: 46,
-                                  height: 0.9,
-                                  color: p.heroTextPrimary,
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                Text(
+                                  '1460',
+                                  style: AppTypography.display(
+                                    size: 46,
+                                    height: 0.9,
+                                    color: p.heroTextPrimary,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                'ELO',
-                                style: AppTypography.body(
-                                  size: 11,
-                                  color: p.heroTextSecondary,
+                                const SizedBox(width: 6),
+                                Text(
+                                  'ELO',
+                                  style: AppTypography.body(
+                                    size: 11,
+                                    color: p.heroTextSecondary,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                '↑ 24',
-                                style: AppTypography.body(
-                                  size: 11.5,
-                                  weight: 700,
-                                  color: p.positive,
+                                const SizedBox(width: 8),
+                                Text(
+                                  '↑ 24',
+                                  style: AppTypography.body(
+                                    size: 11.5,
+                                    weight: 700,
+                                    color: p.positive,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                           const SizedBox(height: 4),
                           Text(
@@ -336,10 +336,7 @@ class _AnalyticsOverviewBody extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       '+124',
-                      style: AppTypography.display(
-                        size: 32,
-                        color: p.positive,
-                      ),
+                      style: AppTypography.display(size: 32, color: p.positive),
                     ),
                     Text(
                       s.ratingPoints,
@@ -407,10 +404,7 @@ class _StatMiniRow extends StatelessWidget {
 }
 
 class _GameHistoryBody extends StatelessWidget {
-  const _GameHistoryBody({
-    required this.filter,
-    required this.onFilterChanged,
-  });
+  const _GameHistoryBody({required this.filter, required this.onFilterChanged});
 
   final int filter;
   final ValueChanged<int> onFilterChanged;
@@ -420,28 +414,73 @@ class _GameHistoryBody extends StatelessWidget {
     final p = context.palette;
     final s = context.strings;
 
-    final List<({String name, String elo, String date, int outcome, String init})>
-        games = [
-      (name: 'Daniel Kim', elo: '1450', date: 'Jun 03, 2025', outcome: 1, init: 'DK'),
-      (name: 'Lucas Smith', elo: '1380', date: 'Jun 02, 2025', outcome: 2, init: 'LS'),
-      (name: 'Arjun Patel', elo: '1422', date: 'Jun 01, 2025', outcome: 3, init: 'AP'),
-      (name: 'Mateo Garcia', elo: '1500', date: 'May 30, 2025', outcome: 1, init: 'MG'),
-      (name: 'Noah Williams', elo: '1340', date: 'May 28, 2025', outcome: 2, init: 'NW'),
-      (name: 'Ethan Brown', elo: '1410', date: 'May 27, 2025', outcome: 1, init: 'EB'),
-      (name: 'James Anderson', elo: '1280', date: 'May 25, 2025', outcome: 3, init: 'JA'),
-      (name: 'Benjamin Lee', elo: '1395', date: 'May 24, 2025', outcome: 1, init: 'BL'),
+    final List<
+      ({String name, String elo, String date, int outcome, String init})
+    >
+    games = [
+      (
+        name: 'Daniel Kim',
+        elo: '1450',
+        date: 'Jun 03, 2025',
+        outcome: 1,
+        init: 'DK',
+      ),
+      (
+        name: 'Lucas Smith',
+        elo: '1380',
+        date: 'Jun 02, 2025',
+        outcome: 2,
+        init: 'LS',
+      ),
+      (
+        name: 'Arjun Patel',
+        elo: '1422',
+        date: 'Jun 01, 2025',
+        outcome: 3,
+        init: 'AP',
+      ),
+      (
+        name: 'Mateo Garcia',
+        elo: '1500',
+        date: 'May 30, 2025',
+        outcome: 1,
+        init: 'MG',
+      ),
+      (
+        name: 'Noah Williams',
+        elo: '1340',
+        date: 'May 28, 2025',
+        outcome: 2,
+        init: 'NW',
+      ),
+      (
+        name: 'Ethan Brown',
+        elo: '1410',
+        date: 'May 27, 2025',
+        outcome: 1,
+        init: 'EB',
+      ),
+      (
+        name: 'James Anderson',
+        elo: '1280',
+        date: 'May 25, 2025',
+        outcome: 3,
+        init: 'JA',
+      ),
+      (
+        name: 'Benjamin Lee',
+        elo: '1395',
+        date: 'May 24, 2025',
+        outcome: 1,
+        init: 'BL',
+      ),
     ];
 
     final filtered = filter == 0
         ? games
         : games.where((g) => g.outcome == filter).toList();
 
-    final List<String> chips = [
-      s.allGames,
-      s.winsTab,
-      s.lossesTab,
-      s.drawsTab,
-    ];
+    final List<String> chips = [s.allGames, s.winsTab, s.lossesTab, s.drawsTab];
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
@@ -656,14 +695,20 @@ class _PerformanceBody extends StatelessWidget {
     final p = context.palette;
     final s = context.strings;
 
-    final List<({String label, String val, String mark, Color color})> quality = [
-      (label: s.brilliant, val: '12', mark: '!!', color: p.positive),
-      (label: s.great, val: '28', mark: '!', color: p.info),
-      (label: s.good, val: '102', mark: '✓', color: p.textPrimary),
-      (label: s.inaccuracy, val: '15', mark: '?!', color: p.warning),
-      (label: s.blunders.toUpperCase(), val: '6', mark: '??', color: p.negative),
-      (label: s.mistakes, val: '18', mark: '?', color: AppColors.orange),
-    ];
+    final List<({String label, String val, String mark, Color color})> quality =
+        [
+          (label: s.brilliant, val: '12', mark: '!!', color: p.positive),
+          (label: s.great, val: '28', mark: '!', color: p.info),
+          (label: s.good, val: '102', mark: '✓', color: p.textPrimary),
+          (label: s.inaccuracy, val: '15', mark: '?!', color: p.warning),
+          (
+            label: s.blunders.toUpperCase(),
+            val: '6',
+            mark: '??',
+            color: p.negative,
+          ),
+          (label: s.mistakes, val: '18', mark: '?', color: AppColors.orange),
+        ];
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),

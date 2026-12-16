@@ -917,10 +917,14 @@ class _PrizeLine extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            place,
-            style: AppTypography.body(size: 10.5, color: p.textSecondary),
+          Flexible(
+            child: Text(
+              place,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.body(size: 10.5, color: p.textSecondary),
+            ),
           ),
+          const SizedBox(width: 6),
           Text(
             amount,
             style: AppTypography.body(
