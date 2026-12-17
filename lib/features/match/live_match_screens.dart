@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 
 import '../../core/chess/chess_ai.dart';
 import '../../core/chess/chess_game.dart';
+import '../../core/chess/move_quality.dart';
+import '../../core/chess/openings.dart';
 import '../../core/chess/premove.dart';
 import '../../core/feedback/game_feedback.dart';
 import '../../core/localization/app_strings.dart';
@@ -95,14 +97,27 @@ class MatchSummary {
 
 /// Slide 5 — Screen 13: Live Match with full chess rules.
 class LiveMatchScreen extends StatefulWidget {
-  const LiveMatchScreen({super.key, this.mode, this.aiLevel, this.controller});
+  const LiveMatchScreen({
+    super.key,
+    this.mode,
+    this.aiLevel,
+    this.opening,
+    this.controller,
+    this.moveQuality,
+  });
 
   /// Defaults to the mode and AI level chosen in settings.
   final GameModeType? mode;
   final AiDifficultyLevel? aiLevel;
 
+  /// Opening the AI plays; defaults to the one chosen in settings.
+  final ChessOpening? opening;
+
   /// Injected in tests.
   final MatchController? controller;
+
+  /// Grades moves for the icons on the board; injected in tests.
+  final MoveQualityTracker? moveQuality;
 
   @override
   State<LiveMatchScreen> createState() => _LiveMatchScreenState();
@@ -111,6 +126,8 @@ class LiveMatchScreen extends StatefulWidget {
 class _LiveMatchScreenState extends State<LiveMatchScreen> {
   MatchController? _controller;
   final BestMoveHint _bestMove = BestMoveHint();
+  late final MoveQualityTracker _quality =
+      widget.moveQuality ?? MoveQualityTracker();
   bool _ownsController = false;
   bool _resultShown = false;
 
@@ -138,6 +155,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
       _controller = MatchController(
         mode: mode,
         aiLevel: widget.aiLevel ?? settings.aiDifficulty,
+        opening: mode == GameModeType.ai
+            ? widget.opening ?? openingById(settings.aiOpening)
+            : null,
       );
       _ownsController = true;
     }
@@ -163,6 +183,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
   void initState() {
     super.initState();
     _bestMove.addListener(_onHint);
+    _quality.addListener(_onHint);
   }
 
   void _onHint() {
@@ -177,6 +198,8 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
     _bestMove
       ..removeListener(_onHint)
       ..dispose();
+    _quality.removeListener(_onHint);
+    if (widget.moveQuality == null) _quality.dispose();
     super.dispose();
   }
 
@@ -427,6 +450,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
                         legalTargets: c.legalTargets,
                         lastMoveFrom: c.lastFrom,
                         lastMoveTo: c.lastTo,
+                        lastMoveQuality: settings.showMoveQuality
+                            ? _quality.forMove(c.game.lastMove)
+                            : null,
                         checkSquare: c.checkSquare,
                         hintSquares: bestMoveAllowed
                             ? _bestMove.squaresFor(c.position.fen)
@@ -905,11 +931,25 @@ class _GameAnalysisScreenState extends State<GameAnalysisScreen> {
   bool _analysing = false;
   bool _showBest = false;
   int _request = 0;
+  final MoveQualityTracker _quality = MoveQualityTracker();
 
   @override
   void initState() {
     super.initState();
+    _quality.addListener(_onQuality);
     _analyse(initial: true);
+  }
+
+  void _onQuality() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _quality
+      ..removeListener(_onQuality)
+      ..dispose();
+    super.dispose();
   }
 
   ChessPosition get _position => _game.positions[_ply];
@@ -1065,6 +1105,9 @@ class _GameAnalysisScreenState extends State<GameAnalysisScreen> {
                       boardTheme: settings.boardTheme,
                       lastMoveFrom: shown?.move.from,
                       lastMoveTo: shown?.move.to,
+                      lastMoveQuality: settings.showMoveQuality
+                          ? _quality.forMove(shown)
+                          : null,
                       checkSquare: pos.isInCheck()
                           ? pos.kingSquare(pos.sideToMove)
                           : null,

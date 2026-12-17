@@ -8,6 +8,8 @@ import '../../core/widgets/chart_widgets.dart';
 import '../../core/widgets/chess_artwork.dart';
 import '../../core/chess/lessons.dart';
 import 'lesson_screens.dart';
+import 'openings_screens.dart';
+import '../../core/chess/openings.dart';
 
 /// Slide 6 — Screen 16: Chess Academy Home (`MASTER THE GAME.`, `YOUR PROGRESS`, `CONTINUE LEARNING`).
 class AcademyHomeScreen extends StatelessWidget {
@@ -485,6 +487,79 @@ class LessonsScreen extends StatelessWidget {
                             ],
                           ),
                         ),
+                      ),
+                    ),
+                    BrutalistCard(
+                      key: const ValueKey('openings-entry'),
+                      inverted: true,
+                      padding: const EdgeInsets.all(14),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const OpeningsScreen(),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '04',
+                                  style: AppTypography.body(
+                                    size: 10,
+                                    weight: 600,
+                                    color: p.heroTextSecondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  s.openingsTitle,
+                                  style: AppTypography.display(
+                                    size: 30,
+                                    color: p.heroTextPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  s.openingsDesc,
+                                  style: AppTypography.body(
+                                    size: 11,
+                                    height: 1.3,
+                                    color: p.heroTextSecondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  s.openingsCount(kOpenings.length),
+                                  style: AppTypography.body(
+                                    size: 11,
+                                    weight: 600,
+                                    color: p.heroTextPrimary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Icon(
+                                Icons.arrow_forward,
+                                size: 18,
+                                color: p.heroTextPrimary,
+                              ),
+                              const SizedBox(height: 6),
+                              const SculptedChessPiece(
+                                type: ChessPieceType.bishop,
+                                side: PieceSide.white,
+                                size: 74,
+                                withPlinth: true,
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
                   ],

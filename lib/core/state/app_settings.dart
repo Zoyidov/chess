@@ -12,7 +12,13 @@ enum BoardThemeType {
   classic,
   wood,
   blue,
-  green;
+  green,
+  marble,
+  walnut,
+  ocean,
+  coral,
+  purple,
+  night;
 
   (Color light, Color dark) get colors => switch (this) {
     BoardThemeType.classic => (
@@ -30,6 +36,30 @@ enum BoardThemeType {
     BoardThemeType.green => (
       AppColors.tournamentLightSquare,
       AppColors.tournamentDarkSquare,
+    ),
+    BoardThemeType.marble => (
+      AppColors.marbleLightSquare,
+      AppColors.marbleDarkSquare,
+    ),
+    BoardThemeType.walnut => (
+      AppColors.walnutLightSquare,
+      AppColors.walnutDarkSquare,
+    ),
+    BoardThemeType.ocean => (
+      AppColors.oceanLightSquare,
+      AppColors.oceanDarkSquare,
+    ),
+    BoardThemeType.coral => (
+      AppColors.coralLightSquare,
+      AppColors.coralDarkSquare,
+    ),
+    BoardThemeType.purple => (
+      AppColors.purpleLightSquare,
+      AppColors.purpleDarkSquare,
+    ),
+    BoardThemeType.night => (
+      AppColors.nightLightSquare,
+      AppColors.nightDarkSquare,
     ),
   };
 }
@@ -51,6 +81,8 @@ class AppSettingsController extends ChangeNotifier {
   bool _soundEffects = true;
   bool _backgroundMusic = true;
   bool _vibration = true;
+  bool _moveQuality = true;
+  String? _aiOpening;
   int _mainTabIndex = 0;
   int _puzzleRating = 1201;
   int _puzzlesSolved = 0;
@@ -76,6 +108,12 @@ class AppSettingsController extends ChangeNotifier {
   bool get soundEffects => _soundEffects;
   bool get backgroundMusic => _backgroundMusic;
   bool get vibration => _vibration;
+
+  /// Icons on moved pieces that grade each move (best, mistake, ...).
+  bool get showMoveQuality => _moveQuality;
+
+  /// Opening the AI plays when it can, by id; null lets it choose.
+  String? get aiOpening => _aiOpening;
   int get mainTabIndex => _mainTabIndex;
   int get puzzleRating => _puzzleRating;
   int get puzzlesSolved => _puzzlesSolved;
@@ -146,6 +184,18 @@ class AppSettingsController extends ChangeNotifier {
 
   void setVibration(bool value) {
     _vibration = value;
+    notifyListeners();
+  }
+
+  void setShowMoveQuality(bool value) {
+    if (_moveQuality == value) return;
+    _moveQuality = value;
+    notifyListeners();
+  }
+
+  void setAiOpening(String? id) {
+    if (_aiOpening == id) return;
+    _aiOpening = id;
     notifyListeners();
   }
 
@@ -268,6 +318,8 @@ class AppSettingsController extends ChangeNotifier {
     _soundEffects = (m['sound'] as bool?) ?? _soundEffects;
     _backgroundMusic = (m['music'] as bool?) ?? _backgroundMusic;
     _vibration = (m['vibration'] as bool?) ?? _vibration;
+    _moveQuality = (m['moveQuality'] as bool?) ?? _moveQuality;
+    _aiOpening = m['aiOpening'] as String?;
     _onboarded = (m['onboarded'] as bool?) ?? _onboarded;
     _notificationsEnabled =
         (m['notifications'] as bool?) ?? _notificationsEnabled;
@@ -311,6 +363,8 @@ class AppSettingsController extends ChangeNotifier {
         'sound': _soundEffects,
         'music': _backgroundMusic,
         'vibration': _vibration,
+        'moveQuality': _moveQuality,
+        'aiOpening': _aiOpening,
         'onboarded': _onboarded,
         'notifications': _notificationsEnabled,
         'progress': progress.toMap(),

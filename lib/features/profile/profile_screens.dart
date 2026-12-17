@@ -822,6 +822,12 @@ class SettingsScreen extends StatelessWidget {
       (type: BoardThemeType.wood, label: s.woodTheme),
       (type: BoardThemeType.blue, label: s.blueTheme),
       (type: BoardThemeType.green, label: s.greenTheme),
+      (type: BoardThemeType.marble, label: s.marbleTheme),
+      (type: BoardThemeType.walnut, label: s.walnutTheme),
+      (type: BoardThemeType.ocean, label: s.oceanTheme),
+      (type: BoardThemeType.coral, label: s.coralTheme),
+      (type: BoardThemeType.purple, label: s.purpleTheme),
+      (type: BoardThemeType.night, label: s.nightTheme),
     ];
 
     return Scaffold(
@@ -879,6 +885,13 @@ class SettingsScreen extends StatelessWidget {
                       label: s.vibration,
                       value: settings.vibration,
                       onChanged: settings.setVibration,
+                    ),
+                    _SwitchRow(
+                      key: const ValueKey('move-quality-switch'),
+                      icon: Icons.star_outline_rounded,
+                      label: s.moveQualityIcons,
+                      value: settings.showMoveQuality,
+                      onChanged: settings.setShowMoveQuality,
                     ),
                     const SizedBox(height: 16),
 
@@ -954,43 +967,52 @@ class SettingsScreen extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    Row(
-                      children: themes.map((t) {
-                        final bool selected = settings.boardTheme == t.type;
-                        return Expanded(
-                          child: Padding(
-                            padding: EdgeInsets.only(
-                              right: t.type == BoardThemeType.green ? 0 : 8,
-                            ),
-                            child: BrutalistCard(
-                              strongBorder: selected,
-                              padding: const EdgeInsets.all(6),
-                              onTap: () => settings.setBoardTheme(t.type),
-                              child: Column(
-                                children: [
-                                  Text(
-                                    t.label,
-                                    style: AppTypography.body(
-                                      size: 9.5,
-                                      weight: selected ? 700 : 500,
-                                      color: p.textPrimary,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
+                    for (int row = 0; row < themes.length; row += 4)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Row(
+                          children: List.generate(4, (i) {
+                            if (row + i >= themes.length) {
+                              return const Expanded(child: SizedBox());
+                            }
+                            final t = themes[row + i];
+                            final bool selected = settings.boardTheme == t.type;
+                            return Expanded(
+                              child: Padding(
+                                padding: EdgeInsets.only(right: i == 3 ? 0 : 8),
+                                child: BrutalistCard(
+                                  key: ValueKey<String>(
+                                    'board-theme-${t.type.name}',
                                   ),
-                                  const SizedBox(height: 6),
-                                  MiniChessBoard(
-                                    size: 56,
-                                    boardTheme: t.type,
-                                    showPieces: true,
+                                  strongBorder: selected,
+                                  padding: const EdgeInsets.all(6),
+                                  onTap: () => settings.setBoardTheme(t.type),
+                                  child: Column(
+                                    children: [
+                                      Text(
+                                        t.label,
+                                        style: AppTypography.body(
+                                          size: 9.5,
+                                          weight: selected ? 700 : 500,
+                                          color: p.textPrimary,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      const SizedBox(height: 6),
+                                      MiniChessBoard(
+                                        size: 56,
+                                        boardTheme: t.type,
+                                        showPieces: true,
+                                      ),
+                                    ],
                                   ),
-                                ],
+                                ),
                               ),
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 16),
+                            );
+                          }),
+                        ),
+                      ),
+                    const SizedBox(height: 8),
 
                     Text(
                       s.account,
