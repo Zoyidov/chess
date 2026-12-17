@@ -133,9 +133,7 @@ void main() {
     expect(find.byType(OnlineMatchScreen), findsOneWidget);
   });
 
-  testWidgets('a friend code typed there follows that player', (
-    tester,
-  ) async {
+  testWidgets('a friend code typed there follows that player', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 900));
     final MemoryOnlineBackend backend = MemoryOnlineBackend();
     MemoryOnlineService(backend, signedInAs: 'bob');
