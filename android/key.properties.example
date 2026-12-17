@@ -1,0 +1,6 @@
+# Copy to android/key.properties (git ignores it) and fill in your own values.
+# storeFile is an absolute path, or a path relative to android/app.
+storePassword=YOUR_KEYSTORE_PASSWORD
+keyPassword=YOUR_KEY_PASSWORD
+keyAlias=upload
+storeFile=/Users/YOUR_MAC_USER/upload-keystore.jks
