@@ -8,6 +8,7 @@ import 'package:chess/core/online/online_game_logic.dart';
 import 'package:chess/core/online/online_match_controller.dart';
 import 'package:chess/core/online/online_models.dart';
 import 'package:chess/core/online/online_service.dart';
+import 'package:chess/core/online/progress_sync.dart';
 import 'package:chess/core/state/app_settings.dart';
 import 'package:chess/core/update/app_update.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -111,6 +112,72 @@ void main() {
       );
       s.applyProgress(p);
       expect(s.progress, p);
+    });
+
+    test('a save never lowers what is already stored', () async {
+      final MemoryOnlineBackend backend = MemoryOnlineBackend();
+      final MemoryOnlineService svc = MemoryOnlineService(
+        backend,
+        signedInAs: 'alice',
+      );
+      final String uid = svc.user!.uid;
+      backend.progress[uid] = SyncedProgress(
+        lessonXp: 300,
+        completedLessons: {'old'},
+        puzzlesSolved: 12,
+        puzzleIndex: 12,
+      );
+      final SyncedProgress stored = await svc.saveProgress(
+        SyncedProgress(lessonXp: 40, completedLessons: {'new'}),
+      );
+      expect(stored.lessonXp, 300);
+      expect(stored.completedLessons, {'old', 'new'});
+      expect(backend.progress[uid], stored);
+      svc.dispose();
+    });
+
+    test('progress the server moves in after sign-in shows up', () async {
+      final MemoryOnlineBackend backend = MemoryOnlineBackend();
+      final MemoryOnlineService svc = MemoryOnlineService(
+        backend,
+        signedInAs: 'alice',
+      );
+      final AppSettingsController settings = AppSettingsController();
+      settings.applyProgress(SyncedProgress(lessonXp: 10));
+      final ProgressSync sync = ProgressSync(
+        settings: settings,
+        service: svc,
+        debounce: const Duration(milliseconds: 10),
+        recheck: const Duration(milliseconds: 50),
+      );
+      await settle();
+      expect(settings.progress.lessonXp, 10);
+      // The old phone account's progress arrives a moment later.
+      backend.progress[svc.user!.uid] = SyncedProgress(
+        lessonXp: 500,
+        completedLessons: {'l1', 'l2'},
+        puzzlesSolved: 7,
+        puzzleIndex: 7,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      await settle();
+      expect(settings.progress.lessonXp, 500);
+      expect(settings.progress.completedLessons, {'l1', 'l2'});
+      expect(settings.progress.puzzlesSolved, 7);
+      // A later save on this device keeps it.
+      settings.applyProgress(
+        settings.progress.merge(SyncedProgress(completedLessons: {'l3'})),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      await settle();
+      expect(backend.progress[svc.user!.uid]!.lessonXp, 500);
+      expect(backend.progress[svc.user!.uid]!.completedLessons, {
+        'l1',
+        'l2',
+        'l3',
+      });
+      sync.dispose();
+      svc.dispose();
     });
   });
 

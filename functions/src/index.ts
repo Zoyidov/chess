@@ -14,6 +14,7 @@ import {
   onDocumentCreated,
   onDocumentDeleted,
   onDocumentUpdated,
+  onDocumentWritten,
 } from "firebase-functions/v2/firestore";
 import * as logger from "firebase-functions/logger";
 
@@ -29,6 +30,7 @@ import {
   pushForFollow,
   pushForFriendRequest,
 } from "./messages";
+import { mergeOldPhoneAccount } from "./mergePhone";
 
 initializeApp();
 
@@ -143,11 +145,28 @@ export const onFriendRequestClosed = onDocumentDeleted(
 export const onFollow = onDocumentCreated(
   "users/{uid}/friends/{fid}",
   async (e) => {
-    const d = e.data?.data() as { follow?: boolean } | undefined;
-    if (!d || d.follow !== true) return;
+    const d = e.data?.data() as { follow?: boolean; moved?: boolean } | undefined;
+    // moved: copied from an old phone account, not a new follow.
+    if (!d || d.follow !== true || d.moved === true) return;
     const { uid, fid } = e.params;
     const me = await db.doc(`users/${uid}`).get();
     const name = (me.get("displayName") as string | undefined) ?? "";
     await send([pushForFollow(fid, name)]);
+  },
+);
+
+/**
+ * A sign-in writes the device to users/{uid}/private/session. If the
+ * number has an account from the old phone sign-in (before passwords),
+ * its rating, games, friends and progress move into this one.
+ */
+export const onSessionWritten = onDocumentWritten(
+  "users/{uid}/private/session",
+  async (e) => {
+    if (!e.data?.after.exists) return;
+    const result = await mergeOldPhoneAccount(db, e.params.uid);
+    if (result === "merged" || result === "old-has-sign-in") {
+      logger.info("Old phone account check", { uid: e.params.uid, result });
+    }
   },
 );

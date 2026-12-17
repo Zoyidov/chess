@@ -1,7 +1,7 @@
 {
   "name": "chess-functions",
   "private": true,
-  "description": "Push notifications for online chess: challenges, your move, game results and friend requests.",
+  "description": "Push notifications for online chess (challenges, your move, game results, friend requests), and moving an old phone account into its password account.",
   "main": "lib/index.js",
   "engines": {
     "node": "22"
@@ -9,10 +9,11 @@
   "scripts": {
     "build": "tsc",
     "build:watch": "tsc --watch",
-    "test": "tsc && node --test lib/messages.test.js",
+    "test": "tsc && node --test lib/messages.test.js lib/mergePhone.test.js",
     "serve": "npm run build && firebase emulators:start --only functions",
     "deploy": "firebase deploy --only functions",
-    "logs": "firebase functions:log"
+    "logs": "firebase functions:log",
+    "test:emulator": "tsc && firebase emulators:exec --only firestore,auth --project demo-chess \"node --test lib/mergePhone.emulator.test.js\""
   },
   "dependencies": {
     "firebase-admin": "^14.7.0",

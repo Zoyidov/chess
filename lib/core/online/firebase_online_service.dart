@@ -634,12 +634,23 @@ class FirebaseOnlineService extends OnlineService {
   });
 
   @override
-  Future<void> saveProgress(SyncedProgress progress) => _guard(
-    () => _progressRef.set(<String, dynamic>{
-      ...progress.toMap(),
-      'updatedAt': FieldValue.serverTimestamp(),
-    }),
-  );
+  Future<SyncedProgress> saveProgress(SyncedProgress progress) =>
+      _guard(() async {
+        final DocumentReference<Map<String, dynamic>> ref = _progressRef;
+        // Merged in a transaction, so progress moved in by the server (an
+        // old phone account) is never written over with less.
+        return _db.runTransaction((tx) async {
+          final Map<String, dynamic>? d = (await tx.get(ref)).data();
+          final SyncedProgress stored = d == null
+              ? progress
+              : SyncedProgress.fromMap(d).merge(progress);
+          tx.set(ref, <String, dynamic>{
+            ...stored.toMap(),
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+          return stored;
+        });
+      });
 
   // --------------------------------------------------------- matchmaking
 
