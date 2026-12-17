@@ -312,3 +312,21 @@ export function pushForFriendAccepted(r: FriendRequestDoc): Push {
     }),
   };
 }
+
+/**
+ * An account is signed in on one device at a time: users/{uid}/private/session
+ * names it. Pushes go to that device's tokens only. Tokens saved by an older
+ * app version carry no device id; they are used only when no token matches,
+ * so an account that has not signed in with the new version keeps its pushes.
+ * Returns the indexes of [devices] to send to.
+ */
+export function devicesToNotify(
+  devices: { device?: unknown }[],
+  sessionDevice: unknown,
+): number[] {
+  const all = devices.map((_, i) => i);
+  if (typeof sessionDevice !== "string" || sessionDevice === "") return all;
+  const mine = all.filter((i) => devices[i].device === sessionDevice);
+  if (mine.length > 0) return mine;
+  return all.filter((i) => typeof devices[i].device !== "string");
+}

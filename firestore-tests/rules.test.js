@@ -135,8 +135,30 @@ describe('profiles', () => {
     const f = db('alice');
     const b = f.batch();
     b.set(f.doc('friendCodes/ABCDE2'), { uid: 'alice' });
+    b.set(f.doc('usernames/alice'), { uid: 'alice' });
     b.set(f.doc('users/alice'), { ...profile('alice'), lastSeen: ts(), createdAt: ts() });
     await assertSucceeds(b.commit());
+  });
+
+  test('a profile needs its name, and a name has one owner', async () => {
+    const f = db('alice');
+    // No name claimed with it.
+    const b1 = f.batch();
+    b1.set(f.doc('friendCodes/ABCDE2'), { uid: 'alice' });
+    b1.set(f.doc('users/alice'), { ...profile('alice'), lastSeen: ts(), createdAt: ts() });
+    await assertFails(b1.commit());
+    // Bob already uses "alice".
+    await seed((x) => x.doc('usernames/alice').set({ uid: 'bob' }));
+    const b2 = f.batch();
+    b2.set(f.doc('friendCodes/ABCDE2'), { uid: 'alice' });
+    b2.set(f.doc('usernames/alice'), { uid: 'alice' });
+    b2.set(f.doc('users/alice'), { ...profile('alice'), lastSeen: ts(), createdAt: ts() });
+    await assertFails(b2.commit());
+    // Anyone can see whether a name is free; nobody frees someone else's.
+    await assertSucceeds(env.unauthenticatedContext().firestore().doc('usernames/alice').get());
+    await assertFails(f.doc('usernames/alice').delete());
+    // A name can't be claimed apart from a profile that uses it.
+    await assertFails(f.doc('usernames/zed').set({ uid: 'alice' }));
   });
 
   test("can't start with a higher rating or someone else's code", async () => {
@@ -154,7 +176,20 @@ describe('profiles', () => {
   test('name and presence can change, rating cannot', async () => {
     await seedUsers('alice');
     const f = db('alice');
-    await assertSucceeds(f.doc('users/alice').update({ displayName: 'Alisa', displayNameLower: 'alisa' }));
+    // A new name is claimed and the old one freed in the same write.
+    const rename = f.batch();
+    rename.update(f.doc('users/alice'), { displayName: 'Alisa', displayNameLower: 'alisa' });
+    rename.set(f.doc('usernames/alisa'), { uid: 'alice' });
+    await assertSucceeds(rename.commit());
+    await assertFails(f.doc('users/alice').update({ displayName: 'Zara', displayNameLower: 'zara' }));
+    await seed((x) => x.doc('usernames/bobby').set({ uid: 'bob' }));
+    const steal = f.batch();
+    steal.update(f.doc('users/alice'), { displayName: 'Bobby', displayNameLower: 'bobby' });
+    steal.set(f.doc('usernames/bobby'), { uid: 'alice' });
+    await assertFails(steal.commit());
+    // Only the case changes: still the same name.
+    await assertSucceeds(f.doc('users/alice').update({ displayName: 'ALISA', displayNameLower: 'alisa' }));
+    await assertSucceeds(f.doc('usernames/alisa').delete());
     await assertSucceeds(f.doc('users/alice').update({ lastSeen: ts() }));
     await assertFails(f.doc('users/alice').update({ rating: 3000 }));
     await assertFails(db('bob').doc('users/alice').update({ lastSeen: ts() }));
@@ -167,9 +202,20 @@ describe('profiles', () => {
     await assertSucceeds(
       db('alice').doc('users/alice/devices/tok1').set({
         token: 'tok1', platform: 'android', locale: 'uz', updatedAt: ts(),
+        device: 'phone1',
       }),
     );
     await assertFails(db('bob').doc('users/alice/devices/tok1').get());
+    // The one device the account is signed in on.
+    await assertSucceeds(
+      db('alice').doc('users/alice/private/session').set({
+        device: 'phone1', platform: 'android', at: ts(),
+      }),
+    );
+    await assertFails(db('bob').doc('users/alice/private/session').get());
+    await assertFails(
+      db('bob').doc('users/alice/private/session').set({ device: 'x' }),
+    );
   });
 });
 
@@ -186,8 +232,8 @@ describe('best move help', () => {
     });
   }
 
-  test('a rated game may have it when both players can use it', async () => {
-    await assertSucceeds(challenge({ help: true }, ['alice', 'bob']));
+  test('a rated game may have it, whatever version the players have', async () => {
+    await assertSucceeds(challenge({ help: true }, []));
     // Nobody can switch it off or on later.
     await assertSucceeds(
       db('bob').doc('games/h1').update({ status: 'active', lastMoveAt: ts() }),
@@ -195,8 +241,7 @@ describe('best move help', () => {
     await assertFails(db('alice').doc('games/h1').update({ help: false }));
   });
 
-  test('never for one player only, nor in a casual game', async () => {
-    await assertFails(challenge({ help: true }, ['alice']));
+  test('never in a casual game', async () => {
     await assertFails(challenge({ help: true, rated: false }, ['alice', 'bob']));
     await assertSucceeds(challenge({}, ['alice']));
     await assertFails(db('bob').doc('users/alice').update({ helpReady: true }));
@@ -610,31 +655,25 @@ describe('game lists', () => {
   });
 });
 
-describe('phone numbers without a code', () => {
+describe('old phone number entries', () => {
   const anon = (uid) =>
     env
       .authenticatedContext(uid, { firebase: { sign_in_provider: 'anonymous' } })
       .firestore();
   const claim = (uid) => ({ uid, createdAt: ts() });
 
-  test('a device account reserves a free number, once', async () => {
-    await assertSucceeds(anon('dave').doc('phones/998912719555').get());
-    await assertSucceeds(anon('dave').doc('phones/998912719555').set(claim('dave')));
-    await assertSucceeds(anon('dave').doc('phones/998912719555').get());
-    // Taken: another account can neither read nor overwrite it.
-    await assertFails(anon('erin').doc('phones/998912719555').get());
-    await assertFails(anon('erin').doc('phones/998912719555').set(claim('erin')));
-    await assertFails(anon('erin').doc('phones/998912719555').delete());
-    await assertSucceeds(anon('dave').doc('phones/998912719555').delete());
+  test('nobody reserves a number any more', async () => {
+    await assertFails(anon('dave').doc('phones/998912719555').set(claim('dave')));
+    await assertFails(db('alice').doc('phones/998912719555').set(claim('alice')));
   });
 
-  test('numbers are reserved only as written, by device accounts', async () => {
-    await assertFails(db('alice').doc('phones/998912719555').set(claim('alice')));
-    await assertFails(anon('dave').doc('phones/998912719555').set(claim('erin')));
-    await assertFails(anon('dave').doc('phones/99891271955').set(claim('dave')));
-    await assertFails(anon('dave').doc('phones/998012719555').set(claim('dave')));
-    await assertFails(
-      anon('dave').doc('phones/998912719555').set({ ...claim('dave'), coach: true }),
+  test('the holder of an old entry can still free it', async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      ctx.firestore().doc('phones/998912719555').set({ uid: 'dave', createdAt: new Date() }),
     );
+    await assertSucceeds(anon('dave').doc('phones/998912719555').get());
+    await assertFails(anon('erin').doc('phones/998912719555').get());
+    await assertFails(anon('erin').doc('phones/998912719555').delete());
+    await assertSucceeds(anon('dave').doc('phones/998912719555').delete());
   });
 });

@@ -1205,10 +1205,6 @@ class _AccountCard extends StatelessWidget {
                 label: s.logOut,
                 color: p.negative,
                 onTap: () async {
-                  if (svc.signOutDeletesAccount &&
-                      !await _confirmPhoneSignOut(context)) {
-                    return;
-                  }
                   await AppRuntime.push?.beforeSignOut();
                   await svc.signOut();
                   if (!context.mounted) return;
@@ -1226,22 +1222,6 @@ class _AccountCard extends StatelessWidget {
       ),
     );
   }
-}
-
-/// A phone account kept on this device is deleted when its owner signs
-/// out, so ask first.
-Future<bool> _confirmPhoneSignOut(BuildContext context) async {
-  final o = context.strings.online;
-  return confirmBrutalist(
-    context,
-    title: o.signOutPhoneTitle,
-    message: o.signOutPhoneBody,
-    confirmLabel: o.signOutAndDelete,
-    glyph: BrutalGlyph.leave,
-    danger: true,
-    dialogKey: const ValueKey('phone-sign-out-dialog'),
-    confirmKey: const ValueKey('confirm-phone-sign-out'),
-  );
 }
 
 class _AccountTile extends StatelessWidget {

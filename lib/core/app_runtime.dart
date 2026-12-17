@@ -15,6 +15,15 @@ abstract final class AppRuntime {
   /// Null when update checks are not set up.
   static AppUpdateService? updates;
 
+  static String? _visibleGameId;
+
   /// The online game on screen, so its own notifications are skipped.
-  static set visibleGameId(String? id) => push?.visibleGameId = id;
+  static String? get visibleGameId => _visibleGameId;
+  static set visibleGameId(String? id) {
+    _visibleGameId = id;
+    push?.visibleGameId = id;
+  }
+
+  /// Invites already shown or opened, so each one pops up once.
+  static final Set<String> seenInvites = <String>{};
 }

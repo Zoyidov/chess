@@ -19,6 +19,7 @@ import * as logger from "firebase-functions/logger";
 
 import {
   asLocale,
+  devicesToNotify,
   FriendRequestDoc,
   GameDoc,
   Push,
@@ -48,10 +49,17 @@ const DEAD_TOKEN = new Set([
 
 async function send(pushes: Push[]): Promise<void> {
   for (const p of pushes) {
-    const devices = await db.collection(`users/${p.uid}/devices`).get();
-    if (devices.empty) continue;
+    const [all, session] = await Promise.all([
+      db.collection(`users/${p.uid}/devices`).get(),
+      db.doc(`users/${p.uid}/private/session`).get(),
+    ]);
+    const targets = devicesToNotify(
+      all.docs.map((d) => ({ device: d.get("device") })),
+      session.get("device"),
+    ).map((i) => all.docs[i]);
+    if (targets.length === 0) continue;
     const social = p.type === "friendRequest" || p.type === "friendAccepted";
-    const messages: TokenMessage[] = devices.docs.map((d) => {
+    const messages: TokenMessage[] = targets.map((d) => {
       const { title, body } = p.text(asLocale(d.get("locale")));
       const data: Record<string, string> = { type: p.type };
       if (p.gameId) data.gameId = p.gameId;
@@ -70,7 +78,12 @@ async function send(pushes: Push[]): Promise<void> {
           },
         },
         apns: {
-          headers: tag ? { "apns-collapse-id": tag } : undefined,
+          headers: {
+            // Delivered at once, as an alert, even on low battery.
+            "apns-priority": social ? "5" : "10",
+            "apns-push-type": "alert",
+            ...(tag ? { "apns-collapse-id": tag } : {}),
+          },
           payload: {
             aps: { sound: "default", threadId: p.gameId ?? p.type },
           },
@@ -83,7 +96,7 @@ async function send(pushes: Push[]): Promise<void> {
       if (r.success) return;
       const code = r.error?.code ?? "";
       if (DEAD_TOKEN.has(code)) {
-        dead.push(devices.docs[i].ref.delete());
+        dead.push(targets[i].ref.delete());
       } else {
         logger.warn("Push failed", { uid: p.uid, code });
       }

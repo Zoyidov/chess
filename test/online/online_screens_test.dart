@@ -46,26 +46,84 @@ void main() {
     expect(svc.isSignedIn, isTrue);
   });
 
-  testWidgets('a phone number signs in without a code', (tester) async {
+  Finder field(String key) => find.descendant(
+    of: find.byKey(ValueKey(key)),
+    matching: find.byType(TextField),
+  );
+
+  testWidgets('a phone number and password sign up, then log in again', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(390, 900));
-    final MemoryOnlineService svc = MemoryOnlineService(MemoryOnlineBackend());
+    final MemoryOnlineBackend backend = MemoryOnlineBackend();
+    final MemoryOnlineService svc = MemoryOnlineService(backend);
     await tester.pumpWidget(
-      host(svc, const PhoneSignInScreen(returnAfterSignIn: true)),
+      host(
+        svc,
+        const PhoneSignInScreen(returnAfterSignIn: true, startWithSignUp: true),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('+998'), findsOneWidget);
-    expect(find.byKey(const ValueKey('phone-device-note')), findsOneWidget);
+    expect(find.byKey(const ValueKey('one-device-note')), findsOneWidget);
+    await tester.enterText(field('name-field'), 'Nurmuxammad');
     await tester.enterText(
       find.byKey(const ValueKey('phone-field')),
       '+998 (91) 271-95-55 0',
     );
     await tester.pump();
     expect(find.text('91 271 95 55'), findsOneWidget);
+    await tester.enterText(field('password-field'), 'secret1');
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('phone-continue')));
     await tester.pumpAndSettle();
     expect(svc.isSignedIn, isTrue);
     expect(svc.user?.phone, '+998 91 271 95 55');
-    expect(svc.signOutDeletesAccount, isTrue);
+    expect(svc.profile?.displayName, 'Nurmuxammad');
+
+    // Signing out keeps the account: the same number and password log in.
+    await svc.signOut();
+    expect(svc.isSignedIn, isFalse);
+    final MemoryOnlineService again = MemoryOnlineService(backend);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      host(again, const PhoneSignInScreen(returnAfterSignIn: true)),
+    );
+    await tester.pumpAndSettle();
+    expect(field('name-field'), findsNothing);
+    await tester.enterText(
+      find.byKey(const ValueKey('phone-field')),
+      '912719555',
+    );
+    await tester.enterText(field('password-field'), 'secret1');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('phone-continue')));
+    await tester.pumpAndSettle();
+    expect(again.isSignedIn, isTrue);
+    expect(again.user?.uid, 'p:998912719555');
+  });
+
+  testWidgets('a wrong password is refused', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    final MemoryOnlineBackend backend = MemoryOnlineBackend();
+    final MemoryOnlineService first = MemoryOnlineService(backend);
+    await first.signUpWithPhone('Ali', '901234567', 'secret1');
+    await first.signOut();
+    final MemoryOnlineService svc = MemoryOnlineService(backend);
+    await tester.pumpWidget(
+      host(svc, const PhoneSignInScreen(returnAfterSignIn: true)),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('phone-field')),
+      '901234567',
+    );
+    await tester.enterText(field('password-field'), 'wrong12');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('phone-continue')));
+    await tester.pumpAndSettle();
+    expect(svc.isSignedIn, isFalse);
+    expect(find.byType(SnackBar), findsOneWidget);
   });
 
   testWidgets('a short number waits for all nine digits', (tester) async {
@@ -76,30 +134,31 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('phone-field')), '91271');
+    await tester.enterText(field('password-field'), 'secret1');
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('phone-continue')));
     await tester.pumpAndSettle();
     expect(svc.isSignedIn, isFalse);
   });
 
-  testWidgets('a number held on another device is refused', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(390, 900));
+  test('signing in on a second device signs the first one out', () async {
     final MemoryOnlineBackend backend = MemoryOnlineBackend();
-    await MemoryOnlineService(backend).signInWithPhoneNumber('+998901234567');
-    final MemoryOnlineService svc = MemoryOnlineService(backend);
-    await tester.pumpWidget(
-      host(svc, const PhoneSignInScreen(returnAfterSignIn: true)),
+    final MemoryOnlineService phone = MemoryOnlineService(
+      backend,
+      deviceId: 'phone',
     );
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('phone-field')),
-      '901234567',
+    await phone.signUpWithPhone('Ali', '901234567', 'secret1');
+    final MemoryOnlineService tablet = MemoryOnlineService(
+      backend,
+      deviceId: 'tablet',
     );
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('phone-continue')));
-    await tester.pumpAndSettle();
-    expect(svc.isSignedIn, isFalse);
-    expect(find.byType(SnackBar), findsOneWidget);
+    await tablet.signInWithPhone('+998901234567', 'secret1');
+    await Future<void>.delayed(Duration.zero);
+    expect(tablet.isSignedIn, isTrue);
+    expect(phone.isSignedIn, isFalse);
+    expect(phone.signedOutElsewhere, isTrue);
+    phone.acknowledgeSignedOutElsewhere();
+    expect(phone.signedOutElsewhere, isFalse);
   });
 
   testWidgets('lobby asks guests to sign in', (tester) async {
@@ -212,29 +271,18 @@ void main() {
     expect(alice.isSignedIn, isFalse);
   });
 
-  testWidgets('signing out of a phone account asks, then frees the number', (
-    tester,
-  ) async {
+  testWidgets('signing out of a phone account keeps it', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 900));
     final MemoryOnlineBackend backend = MemoryOnlineBackend();
     final MemoryOnlineService svc = MemoryOnlineService(backend);
-    await svc.signInWithPhoneNumber('901234567');
-    expect(backend.phones, contains('998901234567'));
+    await svc.signUpWithPhone('Ali', '901234567', 'secret1');
     await tester.pumpWidget(host(svc, const Scaffold(body: ProfileScreen())));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const ValueKey('sign-out')));
     await tester.tap(find.byKey(const ValueKey('sign-out')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('phone-sign-out-dialog')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('dialog-cancel')));
-    await tester.pumpAndSettle();
-    expect(svc.isSignedIn, isTrue);
-    await tester.tap(find.byKey(const ValueKey('sign-out')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('confirm-phone-sign-out')));
-    await tester.pumpAndSettle();
     expect(svc.isSignedIn, isFalse);
-    expect(backend.phones, isEmpty);
+    expect(backend.users, contains('p:998901234567'));
   });
 
   testWidgets('leaving a running game goes back after one question', (
