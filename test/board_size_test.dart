@@ -41,22 +41,20 @@ void main() {
         find.byKey(const ValueKey('board-surface')),
       );
       expect(board.width, board.height);
-      // Phones: only a few pixels of margin on each side.
+      // Phones: only a few pixels of margin, plus the strip of rank
+      // numbers left of the board.
       if (screen.width < 600) {
-        expect(board.width, greaterThanOrEqualTo(screen.width - 10));
+        expect(board.width, greaterThanOrEqualTo(screen.width - 32));
       } else {
         // Tablets: as large as the screen's height allows.
-        expect(board.width, greaterThan(screen.width * 0.85));
+        expect(board.width, greaterThan(screen.width * 0.8));
         expect(board.height, lessThanOrEqualTo(screen.height * 0.66 + 0.1));
       }
-      // The board stays fully on screen, centred.
-      final Rect r = tester.getRect(
-        find.byKey(const ValueKey('board-surface')),
-      );
+      // The board and its labels stay fully on screen, centred.
+      final Rect r = tester.getRect(find.byKey(const ValueKey('board-ranks')));
       expect(r.left, greaterThanOrEqualTo(0));
       expect(r.right, lessThanOrEqualTo(screen.width));
       expect((r.left - (screen.width - r.right)).abs(), lessThan(1));
-      expect(find.byKey(const ValueKey('board-ranks')), findsOneWidget);
     });
   }
 }

@@ -12,6 +12,7 @@ import '../../core/online/online_service.dart';
 import '../../core/state/app_settings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/widgets/side_choice_picker.dart';
 import '../../core/widgets/brutalist_widgets.dart';
 import '../../core/widgets/brutalist_dialogs.dart';
 import '../match/live_match_screens.dart';
@@ -82,7 +83,11 @@ class _PlayFriendScreenState extends State<PlayFriendScreen> {
     final OnlineService svc = context.online;
     setState(() => _busy = true);
     try {
-      final String code = await svc.createRoom(_tc, rated: _rated);
+      final String code = await svc.createRoom(
+        _tc,
+        rated: _rated,
+        side: context.settings.sideChoice,
+      );
       if (!mounted) {
         unawaited(svc.closeRoom(code));
         return;
@@ -317,7 +322,9 @@ class _PlayFriendScreenState extends State<PlayFriendScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
+          const SideChoicePicker(onHero: true),
+          const SizedBox(height: 12),
           BrutalistButton(
             key: const ValueKey('create-room'),
             label: o.getCode,
@@ -567,10 +574,8 @@ class _FriendsCardState extends State<_FriendsCard> {
   }
 
   Future<void> _challenge(FriendInfo f) async {
-    final ({TimeControl tc, bool rated})? pick = await showChallengeDialog(
-      context,
-      initial: const TimeControl(10),
-    );
+    final ({TimeControl tc, bool rated, SideChoice side})? pick =
+        await showChallengeDialog(context, initial: const TimeControl(10));
     if (pick == null || !mounted) return;
     final NavigatorState nav = Navigator.of(context);
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
@@ -580,6 +585,7 @@ class _FriendsCardState extends State<_FriendsCard> {
         f.uid,
         pick.tc,
         rated: pick.rated,
+        side: pick.side,
       );
       messenger.showSnackBar(SnackBar(content: Text(o.challengeSent)));
       nav.push(

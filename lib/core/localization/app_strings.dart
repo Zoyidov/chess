@@ -1150,6 +1150,15 @@ class AppStrings {
   String get pieceSet =>
       _pick(uz: 'DONALAR USLUBI', ru: 'СТИЛЬ ФИГУР', en: 'PIECE STYLE');
   String get pixelPieces => _pick(uz: 'Piksel', ru: 'Пиксель', en: 'Pixel');
+  String get pieceSize =>
+      _pick(uz: 'DONALAR O‘LCHAMI', ru: 'РАЗМЕР ФИГУР', en: 'PIECE SIZE');
+  String get boardLook =>
+      _pick(uz: 'Taxta ko‘rinishi', ru: 'Вид доски', en: 'Board look');
+  String get playAs =>
+      _pick(uz: 'QAYSI RANGDA O‘YNAYSIZ', ru: 'ЗА КОГО ИГРАЕТЕ', en: 'PLAY AS');
+  String get sideWhite => _pick(uz: 'Oq', ru: 'Белые', en: 'White');
+  String get sideBlack => _pick(uz: 'Qora', ru: 'Чёрные', en: 'Black');
+  String get sideRandom => _pick(uz: 'Tasodifiy', ru: 'Случайно', en: 'Random');
   String get classicTheme =>
       _pick(uz: 'Klassik', ru: 'Классика', en: 'Classic');
   String get woodTheme => _pick(uz: 'Yog‘och', ru: 'Дерево', en: 'Wood');

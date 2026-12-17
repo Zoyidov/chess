@@ -18,6 +18,7 @@ import '../../core/online/online_service.dart';
 import '../../core/state/app_settings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/widgets/appearance_pickers.dart';
 import '../../core/widgets/brutalist_dialogs.dart';
 import '../../core/widgets/brutalist_icons.dart';
 import '../../core/widgets/brutalist_widgets.dart';
@@ -203,6 +204,12 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
       actions: [
         SheetAction(BrutalGlyph.flip, s.flipBoard, c.flipBoard),
         SheetAction(BrutalGlyph.moves, s.moveHistory, _showMoves),
+        SheetAction(
+          BrutalGlyph.board,
+          s.boardLook,
+          () => showAppearanceSheet(context),
+          key: const ValueKey('menu-board-look'),
+        ),
         if (c.isActive && !c.canAbort && !c.myDrawOfferPending)
           SheetAction(BrutalGlyph.draw, s.offerDraw, _offerDraw),
         if (c.isActive)

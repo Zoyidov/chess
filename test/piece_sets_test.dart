@@ -17,12 +17,6 @@ Widget host(AppSettingsController c, Widget home) => AppSettingsScope(
   ),
 );
 
-double contrast(Color a, Color b) {
-  final double la = a.computeLuminance();
-  final double lb = b.computeLuminance();
-  return (la > lb ? la + 0.05 : lb + 0.05) / (la > lb ? lb + 0.05 : la + 0.05);
-}
-
 void main() {
   test('every piece set has all twelve pictures', () {
     for (final PieceSetType set in PieceSetType.values) {
@@ -36,23 +30,6 @@ void main() {
       }
     }
     expect(File('assets/pieces/LICENSES.md').existsSync(), isTrue);
-  });
-
-  test('board coordinates are readable on every board theme', () {
-    for (final BoardThemeType theme in BoardThemeType.values) {
-      final (Color light, Color dark) = theme.colors;
-      final (Color onLight, Color onDark) = coordinateColors(theme);
-      expect(
-        contrast(light, onLight),
-        greaterThanOrEqualTo(3),
-        reason: '${theme.name} light squares',
-      );
-      expect(
-        contrast(dark, onDark),
-        greaterThanOrEqualTo(3),
-        reason: '${theme.name} dark squares',
-      );
-    }
   });
 
   testWidgets('a piece set chosen in settings is used on the board', (
@@ -121,20 +98,25 @@ void main() {
     final Rect board = tester.getRect(
       find.byKey(const ValueKey('board-surface')),
     );
-    // "a" sits in the bottom-left square and "8" in the top-left one.
+    // The labels sit outside the board: "a" under its first column and
+    // "8" left of its top row, so they never cover a piece.
     final Rect a = tester.getRect(find.text('a'));
     final Rect eight = tester.getRect(find.text('8'));
     final double cell = (board.width - 3) / 8;
-    expect(a.right, lessThan(board.left + cell + 2));
-    expect(a.bottom, greaterThan(board.bottom - cell));
-    expect(eight.top, lessThan(board.top + cell));
-    // Flipped, "h" and "1" take those corners.
+    expect(a.top, greaterThanOrEqualTo(board.bottom - 0.5));
+    expect(a.center.dx, closeTo(board.left + 1.5 + cell / 2, 1));
+    expect(eight.right, lessThanOrEqualTo(board.left + 0.5));
+    expect(eight.center.dy, closeTo(board.top + 1.5 + cell / 2, 1));
+    // Flipped, "h" and "1" take those places.
     await show(flipped: true);
     expect(
-      tester.getRect(find.text('h')).right,
-      lessThan(board.left + cell + 2),
+      tester.getRect(find.text('h')).center.dx,
+      closeTo(board.left + 1.5 + cell / 2, 1),
     );
-    expect(tester.getRect(find.text('1')).top, lessThan(board.top + cell));
+    expect(
+      tester.getRect(find.text('1')).center.dy,
+      closeTo(board.top + 1.5 + cell / 2, 1),
+    );
   });
 
   test('the piece set is saved with the other settings', () async {

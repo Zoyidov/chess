@@ -27,6 +27,7 @@ enum BrutalGlyph {
   user,
   bulb,
   reset,
+  board,
 }
 
 class BrutalIcon extends StatelessWidget {
@@ -100,6 +101,10 @@ class _GlyphPainter extends CustomPainter {
       case BrutalGlyph.undo:
         path(const [9, 8, 20, 8, 20, 18, 7, 18]);
         path(const [10, 2.5, 10, 13.5, 3, 8], solid: true);
+      case BrutalGlyph.board:
+        box(3, 3, 18, 18, solid: false);
+        box(3, 3, 9, 9);
+        box(12, 12, 9, 9);
       case BrutalGlyph.newGame:
         box(3, 3, 18, 18, solid: false);
         box(10.8, 7, 2.4, 10);

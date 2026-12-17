@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../chess/chess_game.dart';
+import '../chess/side_choice.dart';
 import 'online_game_logic.dart';
 import 'online_models.dart';
 import 'online_service.dart';
@@ -654,10 +655,12 @@ class MemoryOnlineService extends OnlineService {
     String friendUid,
     TimeControl tc, {
     bool rated = false,
+    SideChoice side = SideChoice.random,
   }) async {
-    final (PlayerProfile w, PlayerProfile b) = assignColors(
+    final (PlayerProfile w, PlayerProfile b) = colorsFor(
       backend.profile(_uid)!,
       backend.profile(friendUid)!,
+      side,
     );
     final String id = backend.newId();
     backend.games[id] = backend.resolve(
@@ -682,7 +685,11 @@ class MemoryOnlineService extends OnlineService {
   }
 
   @override
-  Future<String> createRoom(TimeControl tc, {bool rated = true}) async {
+  Future<String> createRoom(
+    TimeControl tc, {
+    bool rated = true,
+    SideChoice side = SideChoice.random,
+  }) async {
     final String uid = _uid;
     String code;
     do {
@@ -693,6 +700,7 @@ class MemoryOnlineService extends OnlineService {
       'baseMs': tc.baseMs,
       'incMs': tc.incMs,
       'rated': rated,
+      'hostSide': side.name,
       'open': true,
       'gameId': null,
     };
@@ -711,9 +719,11 @@ class MemoryOnlineService extends OnlineService {
     if (room == null) throw const OnlineException('not-found');
     if (room['uid'] == uid) throw const OnlineException('self');
     if (room['open'] != true) throw const OnlineException('room-closed');
-    final (PlayerProfile w, PlayerProfile b) = assignColors(
-      backend.profile(uid)!,
+    // The host chose a colour when opening the room.
+    final (PlayerProfile w, PlayerProfile b) = colorsFor(
       backend.profile(room['uid'] as String)!,
+      backend.profile(uid)!,
+      SideChoice.parse(room['hostSide']),
     );
     final String id = backend.newId();
     backend.games[id] = backend.resolve(

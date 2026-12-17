@@ -35,16 +35,15 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
   Future<void> _challenge(FriendInfo f) async {
     final OnlineStrings o = context.strings.online;
-    final ({TimeControl tc, bool rated})? pick = await showChallengeDialog(
-      context,
-      initial: const TimeControl(10),
-    );
+    final ({TimeControl tc, bool rated, SideChoice side})? pick =
+        await showChallengeDialog(context, initial: const TimeControl(10));
     if (pick == null || !mounted) return;
     try {
       final String id = await context.online.challenge(
         f.uid,
         pick.tc,
         rated: pick.rated,
+        side: pick.side,
       );
       if (!mounted) return;
       _toast(o.challengeSent);

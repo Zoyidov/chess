@@ -6,6 +6,7 @@ library;
 import 'dart:math' as math;
 
 import '../chess/chess_game.dart';
+import '../chess/side_choice.dart';
 import 'elo.dart';
 import 'online_models.dart';
 
@@ -80,6 +81,14 @@ Map<String, dynamic> newGameData({
   PlayerProfile b, [
   math.Random? random,
 ]) => (random ?? math.Random()).nextBool() ? (a, b) : (b, a);
+
+/// Colours for a game where [me] asked for [side] against [other].
+(PlayerProfile white, PlayerProfile black) colorsFor(
+  PlayerProfile me,
+  PlayerProfile other,
+  SideChoice side, [
+  math.Random? random,
+]) => side.resolve(random) == PieceSide.white ? (me, other) : (other, me);
 
 Map<String, dynamic> _finish(
   OnlineGameData g, {
