@@ -38,7 +38,17 @@
 				<string>app-1-916430712172-ios-386239bd77e5a7b40fd749</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.zoyidov.chess.links</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>jschess</string>
+			</array>
+		</dict>
 	</array>
+	<key>FlutterDeepLinkingEnabled</key>
+	<true/>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>FirebaseAppDelegateProxyEnabled</key>

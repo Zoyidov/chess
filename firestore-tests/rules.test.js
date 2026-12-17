@@ -318,6 +318,38 @@ describe('follows', () => {
   });
 });
 
+describe('followers and notifications', () => {
+  test('only I can read who follows me, and only the server writes it', async () => {
+    await seedUsers('alice', 'bob');
+    await seed((f) => f.doc('users/bob/followers/alice').set({ name: 'alice', since: Timestamp.now() }));
+    await assertSucceeds(db('bob').doc('users/bob/followers/alice').get());
+    await assertSucceeds(db('bob').collection('users/bob/followers').get());
+    await assertFails(db('alice').doc('users/bob/followers/alice').get());
+    await assertFails(
+      db('alice').doc('users/bob/followers/alice').set({ name: 'alice', since: ts() }),
+    );
+    await assertFails(db('bob').doc('users/bob/followers/carol').set({ name: 'x', since: ts() }));
+    await assertFails(db('bob').doc('users/bob/followers/alice').delete());
+  });
+
+  test('my notifications: read, mark read, clear; nothing else', async () => {
+    await seedUsers('alice', 'bob');
+    await seed((f) =>
+      f.doc('users/bob/notifications/n1').set({ type: 'follow', read: false, text: {} }),
+    );
+    const bob = db('bob');
+    await assertSucceeds(bob.collection('users/bob/notifications').get());
+    await assertFails(db('alice').collection('users/bob/notifications').get());
+    await assertFails(bob.doc('users/bob/notifications/n1').update({ type: 'invite' }));
+    await assertFails(bob.doc('users/bob/notifications/n1').update({ read: false }));
+    await assertFails(bob.doc('users/bob/notifications/n2').set({ type: 'x', read: true }));
+    await assertFails(db('alice').doc('users/bob/notifications/n1').update({ read: true }));
+    await assertSucceeds(bob.doc('users/bob/notifications/n1').update({ read: true }));
+    await assertFails(db('alice').doc('users/bob/notifications/n1').delete());
+    await assertSucceeds(bob.doc('users/bob/notifications/n1').delete());
+  });
+});
+
 describe('matchmaking', () => {
   test('a waiting player is taken into a new game', async () => {
     await seedUsers('alice', 'bob');

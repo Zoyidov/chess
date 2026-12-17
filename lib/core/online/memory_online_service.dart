@@ -21,6 +21,37 @@ class MemoryOnlineBackend {
   final Map<String, Map<String, FriendInfo>> friends = {};
   final Map<String, FriendRequest> requests = {};
 
+  /// Each player's in-app notifications, oldest first.
+  final Map<String, List<AppNotice>> notices = {};
+  int _noticeIds = 0;
+
+  /// Adds a notification for [uid], as the server does when it sends a push.
+  void notify(
+    String uid,
+    String type,
+    String title, {
+    String body = '',
+    String? gameId,
+    String? from,
+  }) {
+    notices
+        .putIfAbsent(uid, () => [])
+        .add(
+          AppNotice(
+            id: 'n${++_noticeIds}',
+            type: type,
+            text: {
+              for (final String l in const ['uz', 'ru', 'en'])
+                l: (title: title, body: body),
+            },
+            gameId: gameId,
+            from: from,
+            createdAt: now(),
+          ),
+        );
+    changed();
+  }
+
   /// Every follow, in order: the server tells `to` about each one.
   final List<({String from, String to})> follows = [];
   final Map<String, Map<String, dynamic>> games = {};
@@ -473,6 +504,62 @@ class MemoryOnlineService extends OnlineService {
       _watch(() => backend.friends[_user?.uid]?.values.toList() ?? const []);
 
   @override
+  Stream<List<FriendInfo>> watchFollowers() => _watch(() {
+    final String? me = _user?.uid;
+    if (me == null) return const <FriendInfo>[];
+    final List<FriendInfo> out = [
+      for (final MapEntry<String, Map<String, FriendInfo>> e
+          in backend.friends.entries)
+        if (e.key != me && e.value.containsKey(me))
+          FriendInfo(
+            uid: e.key,
+            name: backend.profile(e.key)?.displayName ?? '',
+            since: e.value[me]!.since,
+          ),
+    ];
+    out.sort(
+      (a, b) => (b.since ?? DateTime(0)).compareTo(a.since ?? DateTime(0)),
+    );
+    return out;
+  });
+
+  @override
+  Stream<List<AppNotice>> watchNotifications() => _watch(
+    () => (backend.notices[_user?.uid] ?? const <AppNotice>[]).reversed
+        .take(50)
+        .toList(),
+  );
+
+  @override
+  Future<void> markNotificationsRead(Iterable<String> ids) async {
+    final List<AppNotice>? list = backend.notices[_uid];
+    if (list == null) return;
+    final Set<String> set = ids.toSet();
+    for (int i = 0; i < list.length; i++) {
+      final AppNotice n = list[i];
+      if (set.contains(n.id) && !n.read) {
+        list[i] = AppNotice(
+          id: n.id,
+          type: n.type,
+          text: n.text,
+          gameId: n.gameId,
+          from: n.from,
+          createdAt: n.createdAt,
+          read: true,
+        );
+      }
+    }
+    backend.changed();
+  }
+
+  @override
+  Future<void> clearNotifications(Iterable<String> ids) async {
+    final Set<String> set = ids.toSet();
+    backend.notices[_uid]?.removeWhere((n) => set.contains(n.id));
+    backend.changed();
+  }
+
+  @override
   Stream<List<FriendRequest>> watchFriendRequests() => _watch(
     () => [
       for (final FriendRequest r in backend.requests.values)
@@ -508,7 +595,13 @@ class MemoryOnlineService extends OnlineService {
       since: backend.now(),
     );
     backend.follows.add((from: uid, to: to.uid));
-    backend.changed();
+    backend.notify(
+      to.uid,
+      'follow',
+      'New follower',
+      body: '${backend.profile(uid)?.displayName ?? ''} started following you',
+      from: uid,
+    );
   }
 
   @override
@@ -577,7 +670,14 @@ class MemoryOnlineService extends OnlineService {
         invitee: friendUid,
       ),
     );
-    backend.changed();
+    backend.notify(
+      friendUid,
+      'invite',
+      'New challenge',
+      body: '${backend.profile(_uid)?.displayName ?? ''} challenged you',
+      gameId: id,
+      from: _uid,
+    );
     return id;
   }
 

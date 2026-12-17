@@ -945,73 +945,7 @@ class SettingsScreen extends StatelessWidget {
                     const SizedBox(height: 16),
 
                     // BOARD THEME Swatches
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          s.boardTheme,
-                          style: AppTypography.body(
-                            size: 10,
-                            weight: 700,
-                            letterSpacing: 0.9,
-                            color: p.textSecondary,
-                          ),
-                        ),
-                        Text(
-                          s.viewMore,
-                          style: AppTypography.body(
-                            size: 10,
-                            color: p.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    for (int row = 0; row < themes.length; row += 4)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Row(
-                          children: List.generate(4, (i) {
-                            if (row + i >= themes.length) {
-                              return const Expanded(child: SizedBox());
-                            }
-                            final t = themes[row + i];
-                            final bool selected = settings.boardTheme == t.type;
-                            return Expanded(
-                              child: Padding(
-                                padding: EdgeInsets.only(right: i == 3 ? 0 : 8),
-                                child: BrutalistCard(
-                                  key: ValueKey<String>(
-                                    'board-theme-${t.type.name}',
-                                  ),
-                                  strongBorder: selected,
-                                  padding: const EdgeInsets.all(6),
-                                  onTap: () => settings.setBoardTheme(t.type),
-                                  child: Column(
-                                    children: [
-                                      Text(
-                                        t.label,
-                                        style: AppTypography.body(
-                                          size: 9.5,
-                                          weight: selected ? 700 : 500,
-                                          color: p.textPrimary,
-                                        ),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      const SizedBox(height: 6),
-                                      MiniChessBoard(
-                                        size: 56,
-                                        boardTheme: t.type,
-                                        showPieces: true,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            );
-                          }),
-                        ),
-                      ),
+                    _BoardThemePicker(themes: themes),
                     const SizedBox(height: 8),
 
                     Text(
@@ -1048,14 +982,6 @@ class SettingsScreen extends StatelessWidget {
                             }
                           },
                         ),
-                      _ActionRow(
-                        key: const ValueKey('delete-account'),
-                        icon: Icons.delete_outline,
-                        label: o.deleteAccount,
-                        textColor: p.negative,
-                        showChevron: false,
-                        onTap: () => _confirmDelete(context, svc),
-                      ),
                     ] else
                       _ActionRow(
                         key: const ValueKey('settings-sign-in'),
@@ -1085,6 +1011,29 @@ class SettingsScreen extends StatelessWidget {
                         ),
                       ),
                     ),
+                    // Kept small and out of the way, next to the version.
+                    if (me != null && user != null)
+                      Center(
+                        child: TextButton(
+                          key: const ValueKey('delete-account'),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(0, 28),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: () => _confirmDelete(context, svc),
+                          child: Text(
+                            o.deleteAccount,
+                            style: AppTypography.body(
+                              size: 9.5,
+                              color: p.negative.withValues(alpha: 0.8),
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -1092,6 +1041,138 @@ class SettingsScreen extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Board colours: one row, and the rest behind "View more".
+class _BoardThemePicker extends StatefulWidget {
+  const _BoardThemePicker({required this.themes});
+
+  final List<({BoardThemeType type, String label})> themes;
+
+  @override
+  State<_BoardThemePicker> createState() => _BoardThemePickerState();
+}
+
+class _BoardThemePickerState extends State<_BoardThemePicker> {
+  static const int _perRow = 4;
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final s = context.strings;
+    final settings = context.settings;
+    final List<({BoardThemeType type, String label})> all = widget.themes;
+    List<({BoardThemeType type, String label})> shown = all;
+    if (!_open && all.length > _perRow) {
+      shown = all.take(_perRow).toList();
+      // The chosen board stays in sight even when it is further down.
+      final int at = all.indexWhere((t) => t.type == settings.boardTheme);
+      if (at >= _perRow) shown[_perRow - 1] = all[at];
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              s.boardTheme,
+              style: AppTypography.body(
+                size: 10,
+                weight: 700,
+                letterSpacing: 0.9,
+                color: p.textSecondary,
+              ),
+            ),
+            if (all.length > _perRow)
+              InkWell(
+                key: const ValueKey('board-themes-more'),
+                onTap: () => setState(() => _open = !_open),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 4,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _open ? s.viewLess : s.viewMore,
+                        style: AppTypography.body(
+                          size: 10.5,
+                          weight: 600,
+                          color: p.textPrimary,
+                        ),
+                      ),
+                      Icon(
+                        _open ? Icons.expand_less : Icons.expand_more,
+                        size: 16,
+                        color: p.textPrimary,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 200),
+          alignment: Alignment.topCenter,
+          child: Column(
+            children: [
+              for (int row = 0; row < shown.length; row += _perRow)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: List.generate(_perRow, (i) {
+                      if (row + i >= shown.length) {
+                        return const Expanded(child: SizedBox());
+                      }
+                      final t = shown[row + i];
+                      final bool selected = settings.boardTheme == t.type;
+                      return Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            right: i == _perRow - 1 ? 0 : 8,
+                          ),
+                          child: BrutalistCard(
+                            key: ValueKey<String>('board-theme-${t.type.name}'),
+                            strongBorder: selected,
+                            padding: const EdgeInsets.all(6),
+                            onTap: () => settings.setBoardTheme(t.type),
+                            child: Column(
+                              children: [
+                                Text(
+                                  t.label,
+                                  style: AppTypography.body(
+                                    size: 9.5,
+                                    weight: selected ? 700 : 500,
+                                    color: p.textPrimary,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 6),
+                                MiniChessBoard(
+                                  size: 56,
+                                  boardTheme: t.type,
+                                  showPieces: true,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1227,6 +1308,16 @@ class _AccountCard extends StatelessWidget {
                 label: s.logOut,
                 color: p.negative,
                 onTap: () async {
+                  final bool yes = await confirmBrutalist(
+                    context,
+                    title: o.logOutTitle,
+                    message: o.logOutBody,
+                    confirmLabel: s.logOut,
+                    glyph: BrutalGlyph.leave,
+                    danger: true,
+                    dialogKey: const ValueKey('confirm-sign-out'),
+                  );
+                  if (!yes || !context.mounted) return;
                   await AppRuntime.push?.beforeSignOut();
                   await svc.signOut();
                   if (!context.mounted) return;
@@ -1309,20 +1400,16 @@ class _ActionRow extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
-    this.textColor,
-    this.showChevron = true,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  final Color? textColor;
-  final bool showChevron;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final Color fg = textColor ?? p.textPrimary;
+    final Color fg = p.textPrimary;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
@@ -1343,8 +1430,7 @@ class _ActionRow extends StatelessWidget {
                   style: AppTypography.body(size: 13, weight: 500, color: fg),
                 ),
               ),
-              if (showChevron)
-                Icon(Icons.chevron_right, size: 18, color: p.textSecondary),
+              Icon(Icons.chevron_right, size: 18, color: p.textSecondary),
             ],
           ),
         ),

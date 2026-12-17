@@ -439,6 +439,65 @@ class FriendInfo {
   final DateTime? since;
 }
 
+/// users/{uid}/notifications/{id}: a push the server sent, kept for the
+/// list in the app. [text] holds the title and body in uz, ru and en.
+class AppNotice {
+  const AppNotice({
+    required this.id,
+    required this.type,
+    required this.text,
+    this.gameId,
+    this.from,
+    this.createdAt,
+    this.read = false,
+  });
+
+  factory AppNotice.fromMap(
+    String id,
+    Map<String, dynamic> m, {
+    DateReader readDate = defaultDateReader,
+  }) {
+    final Map<String, ({String title, String body})> text = {};
+    final Object? raw = m['text'];
+    if (raw is Map) {
+      raw.forEach((k, v) {
+        if (v is Map) {
+          text['$k'] = (
+            title: '${v['title'] ?? ''}',
+            body: '${v['body'] ?? ''}',
+          );
+        }
+      });
+    }
+    return AppNotice(
+      id: id,
+      type: (m['type'] as String?) ?? '',
+      text: text,
+      gameId: m['gameId'] as String?,
+      from: m['from'] as String?,
+      createdAt: readDate(m['createdAt']),
+      read: m['read'] == true,
+    );
+  }
+
+  /// invite, turn, gameOver, friendRequest, friendAccepted or follow.
+  final String type;
+  final String id;
+  final Map<String, ({String title, String body})> text;
+  final String? gameId;
+
+  /// The player who caused it, when known.
+  final String? from;
+  final DateTime? createdAt;
+  final bool read;
+
+  /// Title and body in [locale], else English, else any.
+  ({String title, String body}) textIn(String locale) =>
+      text[locale] ??
+      text['en'] ??
+      (text.isEmpty ? (title: '', body: '') : text.values.first);
+}
+
 /// friendRequests/{from}_{to}
 class FriendRequest {
   const FriendRequest({

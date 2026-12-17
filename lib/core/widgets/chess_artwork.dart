@@ -8,7 +8,6 @@ import '../chess/move_quality.dart';
 import '../chess/piece.dart';
 import '../state/app_settings.dart';
 import '../theme/app_colors.dart';
-import '../theme/app_typography.dart';
 
 export '../chess/piece.dart';
 
@@ -673,131 +672,40 @@ class _ChessBoardWidgetState extends State<ChessBoardWidget>
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final List<String> files = widget.flipped
-        ? const ['H', 'G', 'F', 'E', 'D', 'C', 'B', 'A']
-        : const ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-
-    Widget fileRow(EdgeInsets padding) => Padding(
-      padding: padding,
-      child: Row(
-        children: [
-          for (final String f in files)
-            Expanded(
-              child: Center(
-                child: Text(
-                  f,
-                  style: AppTypography.body(
-                    size: 9,
-                    weight: 600,
-                    color: p.textSecondary,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-
-    const double rankGutter = 16;
-    const double fileRowHeight = 17;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final bool coords = widget.showCoordinates;
-        double side = constraints.maxWidth - (coords ? rankGutter : 0);
+        // The board takes the whole width it is given. Coordinates sit in
+        // the corners of the edge squares, so no margin is lost to them.
+        double side = constraints.maxWidth;
         if (constraints.maxHeight.isFinite) {
-          side = math.min(
-            side,
-            constraints.maxHeight - (coords ? fileRowHeight * 2 : 0),
-          );
+          side = math.min(side, constraints.maxHeight);
+        } else {
+          // In a scrolling page a tablet's width would push the clocks and
+          // buttons off screen, so the board also fits the screen's height.
+          final double screen = MediaQuery.sizeOf(context).height;
+          if (screen > 0) side = math.min(side, screen * 0.66);
         }
         side = math.max(0, side);
-        final Widget board = Container(
-          key: const ValueKey('board-surface'),
-          width: side,
-          height: side,
-          decoration: BoxDecoration(
-            border: Border.all(color: p.strongBorder, width: 1.5),
-            boxShadow: const <BoxShadow>[
-              BoxShadow(
-                color: Color(0x33000000),
-                blurRadius: 14,
-                offset: Offset(0, 6),
-              ),
-            ],
-          ),
-          child: LayoutBuilder(
-            builder: (context, inner) => _buildBoard(inner.maxWidth),
-          ),
-        );
-        if (!coords) {
-          return Align(
-            alignment: Alignment.topCenter,
-            heightFactor: 1,
-            child: board,
-          );
-        }
-        // The rank numbers take exactly the board's height, so each number
-        // sits beside its own row at every size.
         return Align(
           alignment: Alignment.topCenter,
           heightFactor: 1,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: side + rankGutter,
-                height: fileRowHeight,
-                child: fileRow(
-                  const EdgeInsets.only(
-                    left: rankGutter + 1.5,
-                    right: 1.5,
-                    bottom: 4,
-                  ),
+          child: Container(
+            key: const ValueKey('board-surface'),
+            width: side,
+            height: side,
+            decoration: BoxDecoration(
+              border: Border.all(color: p.strongBorder, width: 1.5),
+              boxShadow: const <BoxShadow>[
+                BoxShadow(
+                  color: Color(0x33000000),
+                  blurRadius: 14,
+                  offset: Offset(0, 6),
                 ),
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    key: const ValueKey('board-ranks'),
-                    width: rankGutter,
-                    height: side,
-                    child: Padding(
-                      // Match the board's border so labels centre on squares.
-                      padding: const EdgeInsets.symmetric(vertical: 1.5),
-                      child: Column(
-                        children: List.generate(8, (row) {
-                          return Expanded(
-                            child: Center(
-                              child: Text(
-                                '${widget.flipped ? row + 1 : 8 - row}',
-                                style: AppTypography.body(
-                                  size: 9,
-                                  weight: 600,
-                                  color: p.textSecondary,
-                                ),
-                              ),
-                            ),
-                          );
-                        }),
-                      ),
-                    ),
-                  ),
-                  board,
-                ],
-              ),
-              SizedBox(
-                width: side + rankGutter,
-                height: fileRowHeight,
-                child: fileRow(
-                  const EdgeInsets.only(
-                    left: rankGutter + 1.5,
-                    right: 1.5,
-                    top: 4,
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
+            child: LayoutBuilder(
+              builder: (context, inner) => _buildBoard(inner.maxWidth),
+            ),
           ),
         );
       },
@@ -835,6 +743,19 @@ class _ChessBoardWidgetState extends State<ChessBoardWidget>
           ),
         ),
       ),
+      if (widget.showCoordinates)
+        IgnorePointer(
+          child: RepaintBoundary(
+            child: CustomPaint(
+              key: const ValueKey('board-ranks'),
+              size: Size.square(size),
+              painter: _CoordinatesPainter(
+                theme: widget.boardTheme,
+                flipped: widget.flipped,
+              ),
+            ),
+          ),
+        ),
       if (widget.checkSquare != null)
         Positioned.fromRect(
           rect: _origin(widget.checkSquare!, cell) & Size.square(cell),
@@ -1106,7 +1027,7 @@ class _PieceView extends StatelessWidget {
   Widget build(BuildContext context) {
     return RepaintBoundary(
       child: Padding(
-        padding: const EdgeInsets.all(2.5),
+        padding: const EdgeInsets.all(0.5),
         child: CustomPaint(
           size: Size.infinite,
           painter: _Board2DPiecePainter(type: piece.type, side: piece.side),
@@ -1114,6 +1035,65 @@ class _PieceView extends StatelessWidget {
       ),
     );
   }
+}
+
+/// File letters and rank numbers drawn in the corners of the edge squares,
+/// each in the colour of the opposite square so it stays readable.
+class _CoordinatesPainter extends CustomPainter {
+  _CoordinatesPainter({required this.theme, required this.flipped});
+
+  final BoardThemeType theme;
+  final bool flipped;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double cell = size.width / 8;
+    if (cell <= 0) return;
+    final (Color light, Color dark) = theme.colors;
+    final double font = (cell * 0.2).clamp(7.0, 14.0);
+    const List<String> files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+
+    void label(String text, Color color, Offset at, {bool alignEnd = false}) {
+      final TextPainter tp = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: TextStyle(
+            fontSize: font,
+            fontWeight: FontWeight.w700,
+            color: color,
+            height: 1,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, alignEnd ? at - Offset(tp.width, tp.height) : at);
+    }
+
+    final double pad = math.max(1.5, cell * 0.05);
+    for (int row = 0; row < 8; row++) {
+      // The left column: row 0 is a light square at the top-left corner.
+      final bool lightSquare = row.isEven;
+      label(
+        '${flipped ? row + 1 : 8 - row}',
+        lightSquare ? dark : light,
+        Offset(pad, row * cell + pad),
+      );
+    }
+    for (int col = 0; col < 8; col++) {
+      // The bottom row (row 7): its light squares are the odd columns.
+      final bool lightSquare = (7 + col).isEven;
+      label(
+        files[flipped ? 7 - col : col],
+        lightSquare ? dark : light,
+        Offset((col + 1) * cell - pad, size.height - pad),
+        alignEnd: true,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CoordinatesPainter oldDelegate) =>
+      oldDelegate.theme != theme || oldDelegate.flipped != flipped;
 }
 
 /// Static wooden or polished surface of the board. It never changes during a
@@ -1379,9 +1359,19 @@ class _Board2DPiecePainter extends CustomPainter {
   final ChessPieceType type;
   final PieceSide side;
 
+  /// The artwork leaves a margin inside its 100 x 100 box. On the board the
+  /// pieces are drawn a little larger, so they fill more of each square.
+  static const double boardScale = 1.12;
+
   @override
-  void paint(Canvas canvas, Size size) =>
-      ChessPieceArt.paint(canvas, size, type, side);
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.translate(size.width / 2, size.height * 0.52);
+    canvas.scale(boardScale);
+    canvas.translate(-size.width / 2, -size.height * 0.52);
+    ChessPieceArt.paint(canvas, size, type, side);
+    canvas.restore();
+  }
 
   @override
   bool shouldRepaint(covariant _Board2DPiecePainter oldDelegate) =>

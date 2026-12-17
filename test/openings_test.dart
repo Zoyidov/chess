@@ -416,6 +416,11 @@ void main() {
     final AppSettingsController settings = AppSettingsController();
     await tester.pumpWidget(host(settings, const SettingsScreen()));
     await tester.pumpAndSettle();
+    // One row shows; the rest open with View more.
+    expect(find.byKey(const ValueKey('board-theme-ocean')), findsNothing);
+    await tester.ensureVisible(find.byKey(const ValueKey('board-themes-more')));
+    await tester.tap(find.byKey(const ValueKey('board-themes-more')));
+    await tester.pumpAndSettle();
     for (final BoardThemeType t in BoardThemeType.values) {
       expect(
         find.byKey(ValueKey<String>('board-theme-${t.name}')),

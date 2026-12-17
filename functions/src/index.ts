@@ -6,7 +6,7 @@
  * the free monthly allowance.
  */
 import { initializeApp } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
+import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { getMessaging, TokenMessage } from "firebase-admin/messaging";
 import { setGlobalOptions } from "firebase-functions/v2";
 import { defineString } from "firebase-functions/params";
@@ -21,6 +21,7 @@ import * as logger from "firebase-functions/logger";
 import {
   asLocale,
   devicesToNotify,
+  feedEntry,
   FriendRequestDoc,
   GameDoc,
   Push,
@@ -31,6 +32,7 @@ import {
   pushForFriendRequest,
 } from "./messages";
 import { mergeOldPhoneAccount } from "./mergePhone";
+import { backfillFollowers, followerRef } from "./followers";
 
 initializeApp();
 
@@ -50,8 +52,22 @@ const DEAD_TOKEN = new Set([
   "messaging/invalid-registration-token",
 ]);
 
+/** Keeps each push in the player's in-app notification list. */
+async function keep(p: Push): Promise<void> {
+  const entry = feedEntry(p);
+  if (!entry) return;
+  try {
+    await db
+      .collection(`users/${p.uid}/notifications`)
+      .add({ ...entry, createdAt: FieldValue.serverTimestamp() });
+  } catch (e) {
+    logger.warn("Saving a notification failed", { uid: p.uid, e: String(e) });
+  }
+}
+
 async function send(pushes: Push[]): Promise<void> {
   for (const p of pushes) {
+    await keep(p);
     const [all, session] = await Promise.all([
       db.collection(`users/${p.uid}/devices`).get(),
       db.doc(`users/${p.uid}/private/session`).get(),
@@ -145,13 +161,30 @@ export const onFriendRequestClosed = onDocumentDeleted(
 export const onFollow = onDocumentCreated(
   "users/{uid}/friends/{fid}",
   async (e) => {
-    const d = e.data?.data() as { follow?: boolean; moved?: boolean } | undefined;
-    // moved: copied from an old phone account, not a new follow.
-    if (!d || d.follow !== true || d.moved === true) return;
+    const d = e.data?.data() as
+      | { follow?: boolean; moved?: boolean; since?: unknown }
+      | undefined;
+    if (!d) return;
     const { uid, fid } = e.params;
     const me = await db.doc(`users/${uid}`).get();
     const name = (me.get("displayName") as string | undefined) ?? "";
-    await send([pushForFollow(fid, name)]);
+    // The followed player's list of followers.
+    await followerRef(db, fid, uid).set({
+      name,
+      since: d.since ?? FieldValue.serverTimestamp(),
+    });
+    // moved: copied from an old phone account, not a new follow.
+    if (d.follow !== true || d.moved === true) return;
+    await send([pushForFollow(fid, name, uid)]);
+  },
+);
+
+/** An unfollow takes the player off the other one's followers. */
+export const onUnfollow = onDocumentDeleted(
+  "users/{uid}/friends/{fid}",
+  async (e) => {
+    const { uid, fid } = e.params;
+    await followerRef(db, fid, uid).delete();
   },
 );
 
@@ -164,6 +197,12 @@ export const onSessionWritten = onDocumentWritten(
   "users/{uid}/private/session",
   async (e) => {
     if (!e.data?.after.exists) return;
+    // Follows made before the followers list existed.
+    try {
+      await backfillFollowers(db, e.params.uid);
+    } catch (err) {
+      logger.warn("Followers backfill failed", { uid: e.params.uid, err: String(err) });
+    }
     const result = await mergeOldPhoneAccount(db, e.params.uid);
     if (result === "merged" || result === "old-has-sign-in") {
       logger.info("Old phone account check", { uid: e.params.uid, result });

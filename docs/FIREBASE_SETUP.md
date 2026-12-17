@@ -25,7 +25,9 @@ Har bir ism faqat bitta akkauntga tegishli (katta-kichik harf farqi hisobga olin
 
 Eski telefon akkauntlari: parol qo'shilishidan oldin raqam bilan kirish qurilmada anonim akkaunt ochib, raqamni `phones/{raqam}` da band qilardi. O'sha qurilmadagi kirish yo'qolgan bo'lsa (ilova qayta o'rnatilgan, boshqa bundle id), shu raqam bilan ro'yxatdan o'tish yangi akkaunt ochadi. `onSessionWritten` har kirishda buni tekshiradi: raqamning eski akkaunti o'z kirish usuliga ega bo'lmasa, uning reytingi, o'yinlari, kuzatuvlari, kuzatuvchilari va darslari yangi akkauntga ko'chiriladi, eski akkaunt o'chiriladi. Ism yangi akkauntniki qoladi, eski ism bo'shaydi.
 
-Do'st qo'shish "kuzatish" (follow) kabi ishlaydi: o'yinchini ismi yoki kodi bo'yicha topib, bir bosishda kuzatasiz. Kuzatilgan o'yinchiga push boradi (`onFollow`). Kuzatgan ham, kuzatilgan ham bir-birini o'yinga chaqira oladi. Kuzatish faqat o'z ro'yxatingizga yoziladi: `users/{uid}/friends/{fid}` hujjati `follow: true` bilan.
+Do'st qo'shish "kuzatish" (follow) kabi ishlaydi: o'yinchini ismi yoki kodi bo'yicha topib, bir bosishda kuzatasiz. Kuzatilgan o'yinchiga push boradi (`onFollow`). Kuzatgan ham, kuzatilgan ham bir-birini o'yinga chaqira oladi. Kuzatish faqat o'z ro'yxatingizga yoziladi: `users/{uid}/friends/{fid}` hujjati `follow: true` bilan. Server (`onFollow` / `onUnfollow`) kuzatilgan o'yinchining `users/{fid}/followers/{uid}` ro'yxatini yuritadi, shuning uchun ilovada "Kuzatuvchilarim" ko'rinadi. Eski kuzatuvlar o'yinchi birinchi marta kirganda bir marta ko'chiriladi.
+
+Har bir push (har bir yurish haqidagisidan tashqari) `users/{uid}/notifications` ga ham yoziladi: ilovadagi qo'ng'iroqcha shu ro'yxatni ko'rsatadi.
 
 ## 3. Android: SHA kalitlari va yangi konfiguratsiya
 
@@ -61,10 +63,12 @@ Blaze'siz ham onlayn o'yin, reyting va do'stlar ishlaydi, ilova ochiq bo'lsa do'
 Blaze yoqilgandan keyin funksiyalar va qoidalarni yuklang (har safar `functions/` yoki `firestore.rules` o'zgarganda):
 
 ```bash
-firebase deploy --only functions,firestore:rules,firestore:indexes
+firebase deploy --only functions,firestore:rules,firestore:indexes,hosting
 ```
 
-Push ishlayotganini tekshirish: konsol → **Functions** ro'yxatida `onGameCreated`, `onGameUpdated`, `onFriendRequest`, `onFollow`, `onSessionWritten` ko'rinishi kerak. Bitta telefondan do'stga chaqiruv yuboring, ikkinchi telefon qulflangan bo'lsa ham bildirishnoma kelishi kerak. Kelmasa, **Functions → Logs** da `Push failed` qatorini qidiring.
+`hosting` o'yin havolalari uchun: `https://chess-2157e.web.app/join/KOD` sahifasi telefonda ilovani ochadi (`jschess://` sxemasi). Birinchi marta konsol → **Hosting** → **Get started** bosish kerak bo'lishi mumkin.
+
+Push ishlayotganini tekshirish: konsol → **Functions** ro'yxatida `onGameCreated`, `onGameUpdated`, `onFriendRequest`, `onFollow`, `onUnfollow`, `onSessionWritten` ko'rinishi kerak. Bitta telefondan do'stga chaqiruv yuboring, ikkinchi telefon qulflangan bo'lsa ham bildirishnoma kelishi kerak. Kelmasa, **Functions → Logs** da `Push failed` qatorini qidiring.
 
 ## 6. Keyinroq: do'kon havolalari va majburiy yangilanish
 

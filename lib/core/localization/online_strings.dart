@@ -511,6 +511,98 @@ class OnlineStrings {
   // --------------------------------------------------------- notifications
   String get notifications =>
       _p(uz: 'Bildirishnomalar', ru: 'Уведомления', en: 'Notifications');
+  String get noNotifications => _p(
+    uz: 'Hozircha bildirishnoma yo‘q. Chaqiruvlar, kuzatuvchilar va o‘yin natijalari shu yerda chiqadi.',
+    ru: 'Пока уведомлений нет. Здесь появятся вызовы, подписчики и итоги партий.',
+    en: 'No notifications yet. Challenges, followers and game results show up here.',
+  );
+  String get clearNotifications =>
+      _p(uz: 'Tozalash', ru: 'Очистить', en: 'Clear');
+  String get clearNotificationsTitle => _p(
+    uz: 'Bildirishnomalarni tozalaysizmi?',
+    ru: 'Очистить уведомления?',
+    en: 'Clear notifications?',
+  );
+  String get clearNotificationsBody => _p(
+    uz: 'Ro‘yxatdagi barcha bildirishnomalar o‘chadi.',
+    ru: 'Все уведомления из списка будут удалены.',
+    en: 'Every notification in the list will be removed.',
+  );
+  String get open => _p(uz: 'Ochish', ru: 'Открыть', en: 'Open');
+
+  // ------------------------------------------------------- followers
+  String get followingTab =>
+      _p(uz: 'Kuzatayotganlarim', ru: 'Подписки', en: 'Following');
+  String get followers =>
+      _p(uz: 'Kuzatuvchilarim', ru: 'Подписчики', en: 'Followers');
+  String get noFollowers => _p(
+    uz: 'Hali sizni hech kim kuzatmayapti. Kodingizni yoki havolangizni do‘stlarga yuboring.',
+    ru: 'На вас пока никто не подписан. Отправьте друзьям свой код или ссылку.',
+    en: 'Nobody follows you yet. Send your code or link to friends.',
+  );
+  String get followBack =>
+      _p(uz: 'Kuzatish', ru: 'Подписаться', en: 'Follow back');
+  String get followsYou =>
+      _p(uz: 'Sizni kuzatadi', ru: 'Подписан(а) на вас', en: 'Follows you');
+
+  // --------------------------------------------------- choosing a friend
+  String get chooseFriend =>
+      _p(uz: 'Do‘stni tanlash', ru: 'Выбрать друга', en: 'Choose a friend');
+  String friendsCount(int n) => _p(
+    uz: '$n ta do‘st',
+    ru: 'Друзей: $n',
+    en: n == 1 ? '1 friend' : '$n friends',
+  );
+  String get searchFriends => _p(
+    uz: 'Ism bo‘yicha qidirish',
+    ru: 'Поиск по имени',
+    en: 'Search by name',
+  );
+  String get noFriendMatches => _p(
+    uz: 'Bunday ismli do‘st yo‘q',
+    ru: 'Друзей с таким именем нет',
+    en: 'No friend with that name',
+  );
+
+  // -------------------------------------------------------------- links
+  String shareGameLink(String code, String link) => _p(
+    uz: 'Keling, shaxmat o‘ynaymiz! O‘yinga qo‘shilish: $link (kod: $code)',
+    ru: 'Давай сыграем в шахматы! Присоединяйся: $link (код: $code)',
+    en: 'Let’s play chess! Join my game: $link (code: $code)',
+  );
+  String shareProfileLink(String name, String link) => _p(
+    uz: 'JS Chess’da meni kuzating ($name): $link',
+    ru: 'Подпишитесь на меня в JS Chess ($name): $link',
+    en: 'Follow me on JS Chess ($name): $link',
+  );
+  String get shareMyLink =>
+      _p(uz: 'Havolani yuborish', ru: 'Отправить ссылку', en: 'Share link');
+  String get linkCopied =>
+      _p(uz: 'Havola nusxalandi', ru: 'Ссылка скопирована', en: 'Link copied');
+  String get openingLink => _p(
+    uz: 'Havola ochilmoqda…',
+    ru: 'Открываем ссылку…',
+    en: 'Opening the link…',
+  );
+
+  // ------------------------------------------------------- confirmations
+  String get logOutTitle => _p(
+    uz: 'Akkauntdan chiqasizmi?',
+    ru: 'Выйти из аккаунта?',
+    en: 'Log out?',
+  );
+  String get logOutBody => _p(
+    uz: 'Reyting, do‘stlar va progress akkauntda saqlanib qoladi. Qayta kirish uchun raqam va parol kerak bo‘ladi.',
+    ru: 'Рейтинг, друзья и прогресс останутся в аккаунте. Чтобы войти снова, понадобятся номер и пароль.',
+    en: 'Your rating, friends and progress stay in the account. You’ll need your number and password to log back in.',
+  );
+  String get signingIn =>
+      _p(uz: 'Kirilmoqda…', ru: 'Входим…', en: 'Signing in…');
+  String get creatingAccount => _p(
+    uz: 'Akkaunt ochilmoqda…',
+    ru: 'Создаём аккаунт…',
+    en: 'Creating your account…',
+  );
 
   // -------------------------------------------------------------- updates
   String get updateTitle => _p(

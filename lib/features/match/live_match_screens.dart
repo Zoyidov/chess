@@ -432,11 +432,14 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
             ),
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                padding: const EdgeInsets.fromLTRB(4, 12, 4, 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    bar(top),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: bar(top),
+                    ),
                     const SizedBox(height: 10),
                     BoardStage(
                       stamp: c.result == null
@@ -465,36 +468,44 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    bar(bottom),
-                    const SizedBox(height: 10),
-                    if (c.pendingPromotion != null)
-                      PromotionPicker(
-                        side: c.pendingPromotion!.side,
-                        onPick: c.choosePromotion,
-                        onCancel: c.cancelPromotion,
-                      )
-                    else
-                      SecretBestMoveArea(
-                        enabled: bestMoveAllowed,
-                        onAsk: () => _bestMove.show(c.position.fen),
-                        child: Text(
-                          _statusText(s),
-                          key: const ValueKey('match-status'),
-                          textAlign: TextAlign.center,
-                          style: AppTypography.body(
-                            size: 12,
-                            weight: 700,
-                            letterSpacing: 0.4,
-                            color: c.checkSquare != null && !c.isOver
-                                ? p.negative
-                                : p.textPrimary,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          bar(bottom),
+                          const SizedBox(height: 10),
+                          if (c.pendingPromotion != null)
+                            PromotionPicker(
+                              side: c.pendingPromotion!.side,
+                              onPick: c.choosePromotion,
+                              onCancel: c.cancelPromotion,
+                            )
+                          else
+                            SecretBestMoveArea(
+                              enabled: bestMoveAllowed,
+                              onAsk: () => _bestMove.show(c.position.fen),
+                              child: Text(
+                                _statusText(s),
+                                key: const ValueKey('match-status'),
+                                textAlign: TextAlign.center,
+                                style: AppTypography.body(
+                                  size: 12,
+                                  weight: 700,
+                                  letterSpacing: 0.4,
+                                  color: c.checkSquare != null && !c.isOver
+                                      ? p.negative
+                                      : p.textPrimary,
+                                ),
+                              ),
+                            ),
+                          const SizedBox(height: 10),
+                          CapturedPiecesCard(
+                            game: c.game,
+                            mySide: c.vsAi ? c.humanSide : null,
                           ),
-                        ),
+                        ],
                       ),
-                    const SizedBox(height: 10),
-                    CapturedPiecesCard(
-                      game: c.game,
-                      mySide: c.vsAi ? c.humanSide : null,
                     ),
                   ],
                 ),

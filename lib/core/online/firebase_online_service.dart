@@ -970,6 +970,73 @@ class FirebaseOnlineService extends OnlineService {
   }
 
   @override
+  Stream<List<FriendInfo>> watchFollowers() {
+    final String? uid = _user?.uid;
+    if (uid == null) return Stream.value(const <FriendInfo>[]);
+    return _users
+        .doc(uid)
+        .collection('followers')
+        .snapshots()
+        .map(
+          (q) =>
+              [
+                for (final d in q.docs)
+                  FriendInfo(
+                    uid: d.id,
+                    name: (d.data()['name'] as String?) ?? '',
+                    since: _date(d.data()['since']),
+                  ),
+              ]..sort(
+                (a, b) =>
+                    (b.since ?? DateTime(0)).compareTo(a.since ?? DateTime(0)),
+              ),
+        );
+  }
+
+  CollectionReference<Map<String, dynamic>> _notices(String uid) =>
+      _users.doc(uid).collection('notifications');
+
+  @override
+  Stream<List<AppNotice>> watchNotifications() {
+    final String? uid = _user?.uid;
+    if (uid == null) return Stream.value(const <AppNotice>[]);
+    return _notices(uid)
+        .orderBy('createdAt', descending: true)
+        .limit(50)
+        .snapshots()
+        .map(
+          (q) => [
+            for (final d in q.docs)
+              AppNotice.fromMap(d.id, d.data(), readDate: _date),
+          ],
+        );
+  }
+
+  @override
+  Future<void> markNotificationsRead(Iterable<String> ids) => _guard(() async {
+    final String uid = _uid;
+    final WriteBatch b = _db.batch();
+    int n = 0;
+    for (final String id in ids) {
+      b.update(_notices(uid).doc(id), <String, dynamic>{'read': true});
+      n++;
+    }
+    if (n > 0) await b.commit();
+  });
+
+  @override
+  Future<void> clearNotifications(Iterable<String> ids) => _guard(() async {
+    final String uid = _uid;
+    final WriteBatch b = _db.batch();
+    int n = 0;
+    for (final String id in ids) {
+      b.delete(_notices(uid).doc(id));
+      n++;
+    }
+    if (n > 0) await b.commit();
+  });
+
+  @override
   Stream<List<FriendRequest>> watchFriendRequests() {
     final String? uid = _user?.uid;
     if (uid == null) return Stream.value(const <FriendRequest>[]);

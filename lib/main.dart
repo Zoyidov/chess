@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/app_runtime.dart';
 import 'core/feedback/game_feedback.dart';
 import 'core/notifications/push_notifications.dart';
+import 'core/online/deep_links.dart';
 import 'core/online/device_id.dart';
 import 'core/online/firebase_online_service.dart';
 import 'core/online/online_service.dart';
@@ -22,6 +23,7 @@ import 'features/online/account_watcher.dart';
 import 'features/online/friends_screen.dart';
 import 'features/online/online_lobby_screen.dart';
 import 'features/online/online_match_screen.dart';
+import 'features/online/play_friend_screen.dart';
 import 'features/onboarding/splash_screen.dart';
 import 'features/shell/main_shell.dart';
 import 'firebase_options.dart';
@@ -96,6 +98,16 @@ void openPushTarget(PushTarget target) {
   nav.push(MaterialPageRoute<void>(builder: (_) => screen));
 }
 
+/// Opens a game or player link: the code goes into "Play a friend",
+/// which joins the game or follows the player.
+void openDeepLink(String code) {
+  final NavigatorState? nav = AppRuntime.navigatorKey.currentState;
+  if (nav == null) return;
+  nav.push(
+    MaterialPageRoute<void>(builder: (_) => PlayFriendScreen(joinCode: code)),
+  );
+}
+
 class StrategicChessApp extends StatefulWidget {
   const StrategicChessApp({
     super.key,
@@ -127,10 +139,13 @@ class _StrategicChessAppState extends State<StrategicChessApp> {
   ProgressSync? _sync;
   bool _updateChecked = false;
   late final bool _startInShell = _controller.onboarded || _online.isSignedIn;
+  final DeepLinkObserver _links = DeepLinkObserver(openDeepLink);
 
   @override
   void initState() {
     super.initState();
+    // Before the app's own navigator, so links never reach it as routes.
+    WidgetsBinding.instance.addObserver(_links);
     if (_online.isAvailable) {
       _sync = ProgressSync(settings: _controller, service: _online);
     }
@@ -153,8 +168,14 @@ class _StrategicChessAppState extends State<StrategicChessApp> {
     await showUpdateDialog(ctx, info, updates);
   }
 
+  Route<void> _homeRoute() => MaterialPageRoute<void>(
+    settings: const RouteSettings(name: Navigator.defaultRouteName),
+    builder: (_) => _startInShell ? const MainShell() : const SplashScreen(),
+  );
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(_links);
     _sync?.dispose();
     if (_ownsHistory) _history.dispose();
     if (_ownsController) {
@@ -194,7 +215,21 @@ class _StrategicChessAppState extends State<StrategicChessApp> {
                 ],
                 builder: (context, child) =>
                     AccountWatcher(child: child ?? const SizedBox.shrink()),
-                home: _startInShell ? const MainShell() : const SplashScreen(),
+                onGenerateRoute: (RouteSettings r) =>
+                    r.name == Navigator.defaultRouteName ? _homeRoute() : null,
+                // A link that started the app opens over the home screen.
+                onGenerateInitialRoutes: (String initial) {
+                  final String? code = _startInShell
+                      ? DeepLinks.codeIn(initial)
+                      : null;
+                  return <Route<dynamic>>[
+                    _homeRoute(),
+                    if (code != null)
+                      MaterialPageRoute<void>(
+                        builder: (_) => PlayFriendScreen(joinCode: code),
+                      ),
+                  ];
+                },
               );
             },
           ),

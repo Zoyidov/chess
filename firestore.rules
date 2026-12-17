@@ -119,6 +119,21 @@ service cloud.firestore {
         allow read, write: if isUser(uid);
       }
 
+      // Who follows me. Kept by the server from each follower's own
+      // friends list; read-only for the player.
+      match /followers/{fid} {
+        allow read: if isUser(uid);
+      }
+
+      // Notifications the server sent me, for the list in the app. I can
+      // mark them read or clear them.
+      match /notifications/{nid} {
+        allow read, delete: if isUser(uid);
+        allow update: if isUser(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+          && request.resource.data.read == true;
+      }
+
       // Push notification tokens: the player's own devices.
       match /devices/{token} {
         allow read, delete: if isUser(uid);

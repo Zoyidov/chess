@@ -20,6 +20,32 @@ export interface Push {
   gameId?: string;
   /** Builds the title and body in the device's language. */
   text: (locale: Locale) => { title: string; body: string };
+  /**
+   * False for pushes that only matter for a moment (a move was played);
+   * the rest are also kept in the player's in-app notification list.
+   */
+  feed?: boolean;
+  /** For the in-app list: what tapping it opens, when not [type]. */
+  feedKind?: "follow";
+  /** For the in-app list: the player who caused it. */
+  from?: string;
+}
+
+export const LOCALES: Locale[] = ["uz", "ru", "en"];
+
+/** users/{uid}/notifications/{id}: one push, kept for the in-app list. */
+export function feedEntry(p: Push): Record<string, unknown> | null {
+  if (p.feed === false) return null;
+  const text: Record<string, { title: string; body: string }> = {};
+  for (const l of LOCALES) text[l] = p.text(l);
+  const out: Record<string, unknown> = {
+    type: p.feedKind ?? p.type,
+    text,
+    read: false,
+  };
+  if (p.gameId) out.gameId = p.gameId;
+  if (p.from) out.from = p.from;
+  return out;
 }
 
 /** The fields of games/{id} the notifications need. */
@@ -108,6 +134,7 @@ export function pushesForNewGame(id: string, g: GameDoc): Push[] {
       uid: g.invitee,
       type: "invite",
       gameId: id,
+      from: g.createdBy,
       text: (l) => ({
         title: pick(l, {
           uz: "Yangi chaqiruv",
@@ -226,6 +253,7 @@ export function pushesForGameUpdate(
       uid: toMove,
       type: "turn",
       gameId: id,
+      feed: false,
       text: (l) => ({
         title: pick(l, {
           uz: "Sizning yurishingiz",
@@ -278,6 +306,7 @@ export function pushForFriendRequest(r: FriendRequestDoc): Push {
   return {
     uid: r.to,
     type: "friendRequest",
+    from: r.from,
     text: (l) => ({
       title: pick(l, {
         uz: "Do'stlik so'rovi",
@@ -314,11 +343,13 @@ export function pushForFriendAccepted(r: FriendRequestDoc): Push {
 }
 
 /** Someone started following `to`. Opens the friends screen, where they can follow back. */
-export function pushForFollow(to: string, followerName: string): Push {
+export function pushForFollow(to: string, followerName: string, followerUid?: string): Push {
   const who = followerName || "?";
   return {
     uid: to,
     type: "friendRequest",
+    feedKind: "follow",
+    ...(followerUid ? { from: followerUid } : {}),
     text: (l) => ({
       title: pick(l, {
         uz: "Yangi kuzatuvchi",

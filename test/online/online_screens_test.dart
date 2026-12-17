@@ -309,6 +309,15 @@ void main() {
     await tester.ensureVisible(find.byKey(const ValueKey('sign-out')));
     await tester.tap(find.byKey(const ValueKey('sign-out')));
     await tester.pumpAndSettle();
+    // Logging out asks first; Cancel keeps the player signed in.
+    expect(find.byKey(const ValueKey('confirm-sign-out')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('dialog-cancel')));
+    await tester.pumpAndSettle();
+    expect(alice.isSignedIn, isTrue);
+    await tester.tap(find.byKey(const ValueKey('sign-out')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('dialog-confirm')));
+    await tester.pumpAndSettle();
     expect(alice.isSignedIn, isFalse);
   });
 
@@ -321,6 +330,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const ValueKey('sign-out')));
     await tester.tap(find.byKey(const ValueKey('sign-out')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('dialog-confirm')));
     await tester.pumpAndSettle();
     expect(svc.isSignedIn, isFalse);
     expect(backend.users, contains('p:998901234567'));
