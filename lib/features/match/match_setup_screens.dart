@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/chess/openings.dart';
 import '../../core/localization/online_strings.dart';
 import '../../core/localization/stats_strings.dart';
 import '../../core/online/online_models.dart';
@@ -11,6 +12,7 @@ import '../../core/state/app_settings.dart';
 import '../../core/stats/player_stats.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/widgets/brutalist_dialogs.dart';
 import '../../core/widgets/brutalist_widgets.dart';
 import '../../core/widgets/chess_artwork.dart';
 import '../online/play_friend_screen.dart';
@@ -418,6 +420,8 @@ class AiDifficultyScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 12),
+                    _AiOpeningPicker(settings: settings),
+                    const SizedBox(height: 12),
                     BrutalistButton(
                       key: const ValueKey('start-ai-game'),
                       label: s.confirmSelection,
@@ -440,6 +444,137 @@ class AiDifficultyScreen extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Optional opening for the AI; with none chosen it plays as usual.
+class _AiOpeningPicker extends StatelessWidget {
+  const _AiOpeningPicker({required this.settings});
+
+  final AppSettingsController settings;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final s = context.strings;
+    final String code = settings.locale.code;
+    final ChessOpening? chosen = openingById(settings.aiOpening);
+    return BrutalistCard(
+      key: const ValueKey('ai-opening-picker'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      onTap: () => _pick(context),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.aiOpening,
+                  style: AppTypography.body(
+                    size: 10,
+                    weight: 700,
+                    letterSpacing: 0.9,
+                    color: p.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  chosen == null ? s.aiOpeningNone : chosen.name.pick(code),
+                  key: const ValueKey('ai-opening-value'),
+                  style: AppTypography.body(
+                    size: 13.5,
+                    weight: 700,
+                    color: p.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Icon(Icons.expand_more, color: p.textPrimary),
+        ],
+      ),
+    );
+  }
+
+  void _pick(BuildContext context) {
+    final String code = settings.locale.code;
+    showBrutalistSheet<void>(
+      context: context,
+      builder: (ctx) {
+        final p = ctx.palette;
+        final s = ctx.strings;
+        Widget row(String? id, String title, String? sub) {
+          final bool selected = settings.aiOpening == id;
+          return InkWell(
+            key: ValueKey<String>('ai-opening-${id ?? 'none'}'),
+            onTap: () {
+              settings.setAiOpening(id);
+              Navigator.of(ctx).pop();
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: AppTypography.body(
+                            size: 13.5,
+                            weight: selected ? 700 : 500,
+                            color: p.textPrimary,
+                          ),
+                        ),
+                        if (sub != null)
+                          Text(
+                            sub,
+                            style: AppTypography.body(
+                              size: 11,
+                              color: p.textSecondary,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (selected)
+                    Icon(Icons.check, size: 18, color: p.textPrimary),
+                ],
+              ),
+            ),
+          );
+        }
+
+        return BrutalistSheet(
+          title: s.aiOpening,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  s.aiOpeningHint,
+                  style: AppTypography.body(
+                    size: 11.5,
+                    height: 1.35,
+                    color: p.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                row(null, s.aiOpeningNone, null),
+                for (final ChessOpening o in kOpenings)
+                  row(
+                    o.id,
+                    o.name.pick(code),
+                    o.side == PieceSide.white ? s.forWhite : s.forBlack,
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

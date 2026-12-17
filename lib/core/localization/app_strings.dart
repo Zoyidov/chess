@@ -1151,6 +1151,50 @@ class AppStrings {
   String get woodTheme => _pick(uz: 'Yog‘och', ru: 'Дерево', en: 'Wood');
   String get blueTheme => _pick(uz: 'Moviy', ru: 'Синяя', en: 'Blue');
   String get greenTheme => _pick(uz: 'Yashil', ru: 'Зелёная', en: 'Green');
+  String get marbleTheme => _pick(uz: 'Marmar', ru: 'Мрамор', en: 'Marble');
+  String get walnutTheme => _pick(uz: 'Yong‘oq', ru: 'Орех', en: 'Walnut');
+  String get oceanTheme => _pick(uz: 'Okean', ru: 'Океан', en: 'Ocean');
+  String get coralTheme => _pick(uz: 'Marjon', ru: 'Коралл', en: 'Coral');
+  String get purpleTheme =>
+      _pick(uz: 'Binafsha', ru: 'Фиолетовая', en: 'Purple');
+  String get nightTheme => _pick(uz: 'Tun', ru: 'Ночь', en: 'Night');
+  String get moveQualityIcons => _pick(
+    uz: 'Yurish baholari ikonkasi',
+    ru: 'Значки оценки ходов',
+    en: 'Move quality icons',
+  );
+  String get openingsTitle =>
+      _pick(uz: 'DEBYUTLAR', ru: 'ДЕБЮТЫ', en: 'OPENINGS');
+  String get openingsDesc => _pick(
+    uz: 'Mashhur debyutlarni yurishma-yurish izoh bilan o‘rganing.',
+    ru: 'Изучайте популярные дебюты ход за ходом с пояснениями.',
+    en: 'Learn popular openings move by move, with notes.',
+  );
+  String openingsCount(int n) =>
+      _pick(uz: '$n ta debyut', ru: 'Дебютов: $n', en: '$n openings');
+  String get forWhite => _pick(uz: 'Oq uchun', ru: 'За белых', en: 'For White');
+  String get forBlack =>
+      _pick(uz: 'Qora uchun', ru: 'За чёрных', en: 'For Black');
+  String get startPosition => _pick(
+    uz: 'Boshlang‘ich holat. «Keyingi» tugmasini bosing.',
+    ru: 'Начальная позиция. Нажмите «Далее».',
+    en: 'Starting position. Tap Next.',
+  );
+  String openingMoveOf(int i, int n) =>
+      _pick(uz: 'Yurish $i / $n', ru: 'Ход $i из $n', en: 'Move $i of $n');
+  String get previous => _pick(uz: 'Oldingi', ru: 'Назад', en: 'Back');
+  String get nextMove => _pick(uz: 'Keyingi', ru: 'Далее', en: 'Next');
+  String get practiceOpening =>
+      _pick(uz: 'Mashq qilish', ru: 'Потренироваться', en: 'Practise');
+  String get aiOpening =>
+      _pick(uz: 'AI DEBYUTI', ru: 'ДЕБЮТ ИИ', en: 'AI OPENING');
+  String get aiOpeningNone =>
+      _pick(uz: 'Tanlanmagan', ru: 'Не выбран', en: 'None');
+  String get aiOpeningHint => _pick(
+    uz: 'Ixtiyoriy: AI shu debyutni o‘ynaydi, siz chetga chiqsangiz o‘zi o‘ylaydi.',
+    ru: 'Необязательно: ИИ играет этот дебют, а если вы отклонитесь, думает сам.',
+    en: 'Optional: the AI plays this opening, and thinks for itself once you leave it.',
+  );
   String get account => _pick(uz: 'HISOB', ru: 'АККАУНТ', en: 'ACCOUNT');
   String get editProfile => _pick(
     uz: 'Profilni tahrirlash',

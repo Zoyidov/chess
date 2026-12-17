@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/app_runtime.dart';
 import '../../core/chess/chess_game.dart';
+import '../../core/chess/move_quality.dart';
 import '../../core/chess/premove.dart';
 import '../../core/feedback/game_feedback.dart';
 import '../../core/localization/app_strings.dart';
@@ -45,11 +46,13 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
   bool _resultShown = false;
   String? _shownError;
   final BestMoveHint _bestMove = BestMoveHint();
+  final MoveQualityTracker _quality = MoveQualityTracker();
 
   @override
   void initState() {
     super.initState();
     _bestMove.addListener(_onHint);
+    _quality.addListener(_onHint);
   }
 
   void _onHint() {
@@ -88,6 +91,9 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
     c.clockTick.removeListener(_onClock);
     if (_owns) c.dispose();
     _bestMove
+      ..removeListener(_onHint)
+      ..dispose();
+    _quality
       ..removeListener(_onHint)
       ..dispose();
     super.dispose();
@@ -441,6 +447,14 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
                                 legalTargets: c.legalTargets,
                                 lastMoveFrom: c.lastFrom,
                                 lastMoveTo: c.lastTo,
+                                // In a rated game the grades would hint at
+                                // the opponent's mistakes, so they wait for
+                                // the end of the game.
+                                lastMoveQuality:
+                                    settings.showMoveQuality &&
+                                        (!rated || c.isOver)
+                                    ? _quality.forMove(c.game.lastMove)
+                                    : null,
                                 checkSquare: c.checkSquare,
                                 hintSquares: bestMoveAllowed
                                     ? _bestMove.squaresFor(c.position.fen)

@@ -55,6 +55,24 @@ abstract final class AppColors {
   static const Color tournamentLightSquare = Color(0xFFEEEED2);
   static const Color tournamentDarkSquare = Color(0xFF769656);
 
+  static const Color marbleLightSquare = Color(0xFFECECEC);
+  static const Color marbleDarkSquare = Color(0xFF9A9A9A);
+
+  static const Color walnutLightSquare = Color(0xFFDDB989);
+  static const Color walnutDarkSquare = Color(0xFF7A4B2A);
+
+  static const Color oceanLightSquare = Color(0xFFDCEFF2);
+  static const Color oceanDarkSquare = Color(0xFF3D8796);
+
+  static const Color coralLightSquare = Color(0xFFF9E4D6);
+  static const Color coralDarkSquare = Color(0xFFD47A68);
+
+  static const Color purpleLightSquare = Color(0xFFEAE1F4);
+  static const Color purpleDarkSquare = Color(0xFF8B68B0);
+
+  static const Color nightLightSquare = Color(0xFF6B7280);
+  static const Color nightDarkSquare = Color(0xFF283041);
+
   // Move selection / highlight overlays
   static const Color boardHighlight = Color(0x5522C55E);
   static const Color boardLastMove = Color(0x44D4AF37);

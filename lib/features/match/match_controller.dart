@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/chess/chess_ai.dart';
 import '../../core/chess/chess_game.dart';
+import '../../core/chess/openings.dart';
 import '../../core/chess/premove.dart';
 import '../../core/state/app_settings.dart';
 
@@ -29,6 +30,7 @@ class MatchController extends ChangeNotifier {
     this.aiMoveFinder,
     this.aiMoveDelay = const Duration(milliseconds: 350),
     this.aiMoveTimeout = const Duration(seconds: 8),
+    this.opening,
   }) : _game = ChessGame(fen: fen) {
     _flipped = vsAi && humanSide == PieceSide.black;
     _remaining = <PieceSide, Duration>{
@@ -52,6 +54,9 @@ class MatchController extends ChangeNotifier {
 
   /// Longest wait for the AI; after it the first legal move is played.
   final Duration aiMoveTimeout;
+
+  /// Opening the AI plays while the game follows it; null lets it search.
+  final ChessOpening? opening;
 
   /// Override for tests; defaults to a background-isolate search.
   final Future<String?> Function(String fen, int level)? aiMoveFinder;
@@ -417,15 +422,21 @@ class MatchController extends ChangeNotifier {
     _aiTimer?.cancel();
     _aiTimer = Timer(aiMoveDelay, () async {
       if (_disposed || gen != _generation) return;
-      String? uci;
-      try {
-        // A search that never answers must not leave the board locked.
-        uci = await (aiMoveFinder ?? _defaultFinder)(
-          fen,
-          aiLevel.index,
-        ).timeout(aiMoveTimeout);
-      } catch (_) {
-        uci = null;
+      String? uci = _game.startFen == kStartFen
+          ? openingBookMove(opening, <String>[
+              for (final PlayedMove m in _game.moves) m.move.uci,
+            ])
+          : null;
+      if (uci == null) {
+        try {
+          // A search that never answers must not leave the board locked.
+          uci = await (aiMoveFinder ?? _defaultFinder)(
+            fen,
+            aiLevel.index,
+          ).timeout(aiMoveTimeout);
+        } catch (_) {
+          uci = null;
+        }
       }
       if (_disposed || gen != _generation) return;
       _aiThinking = false;

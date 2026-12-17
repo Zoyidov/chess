@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../chess/move_quality.dart';
 import '../chess/piece.dart';
 import '../state/app_settings.dart';
 import '../theme/app_colors.dart';
@@ -517,6 +518,7 @@ class ChessBoardWidget extends StatefulWidget {
     this.showCoordinates = true,
     this.enableDrag = true,
     this.animationDuration = const Duration(milliseconds: 220),
+    this.lastMoveQuality,
     this.onSquareTap,
   });
 
@@ -551,6 +553,9 @@ class ChessBoardWidget extends StatefulWidget {
   /// square, then the target), so callers only need [onSquareTap].
   final bool enableDrag;
   final Duration animationDuration;
+
+  /// Grade of the last move, drawn as an icon on the moved piece.
+  final MoveQuality? lastMoveQuality;
 
   /// Called with the real board square (0 = a8), regardless of [flipped].
   final ValueChanged<int>? onSquareTap;
@@ -936,6 +941,29 @@ class _ChessBoardWidgetState extends State<ChessBoardWidget>
             );
           },
         ),
+      if (widget.lastMoveQuality != null &&
+          widget.lastMoveTo != null &&
+          !_anim.isAnimating)
+        Positioned(
+          key: ValueKey<String>(
+            'move-quality-${widget.lastMoveTo}-${widget.lastMoveQuality!.name}',
+          ),
+          left: _origin(widget.lastMoveTo!, cell).dx + cell * 0.58,
+          top: _origin(widget.lastMoveTo!, cell).dy + cell * 0.02,
+          child: IgnorePointer(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutBack,
+              builder: (context, t, child) =>
+                  Transform.scale(scale: t, child: child),
+              child: MoveQualityIcon(
+                quality: widget.lastMoveQuality!,
+                size: cell * 0.4,
+              ),
+            ),
+          ),
+        ),
       if (_dragFrom != null &&
           _dragPos != null &&
           _at(widget.board, _dragFrom!) != null)
@@ -1100,7 +1128,8 @@ class _BoardSurfacePainter extends CustomPainter {
     final double cell = size.width / 8;
     final (Color light, Color dark) = theme.colors;
     final Paint paint = Paint();
-    final bool wood = theme == BoardThemeType.wood;
+    final bool wood =
+        theme == BoardThemeType.wood || theme == BoardThemeType.walnut;
     for (int i = 0; i < 64; i++) {
       final int row = i ~/ 8;
       final int col = i % 8;
@@ -1745,4 +1774,78 @@ List<BoardPiece?> italianMidgameBoard() {
   b[60] = const BoardPiece(ChessPieceType.king, PieceSide.white);
   b[63] = const BoardPiece(ChessPieceType.rook, PieceSide.white);
   return b;
+}
+
+/// Round icon for a [MoveQuality], as on a move's piece.
+class MoveQualityIcon extends StatelessWidget {
+  const MoveQualityIcon({super.key, required this.quality, this.size = 18});
+
+  final MoveQuality quality;
+  final double size;
+
+  static Color colorOf(MoveQuality q) => switch (q) {
+    MoveQuality.brilliant => const Color(0xFF1BACA6),
+    MoveQuality.best => const Color(0xFF5FA83A),
+    MoveQuality.good => const Color(0xFF8BB26B),
+    MoveQuality.book => const Color(0xFFA88865),
+    MoveQuality.inaccuracy => const Color(0xFFE8B82A),
+    MoveQuality.mistake => const Color(0xFFE5862A),
+    MoveQuality.blunder => const Color(0xFFD23B33),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final double inner = size * 0.62;
+    final Widget mark = switch (quality) {
+      MoveQuality.best => Icon(
+        Icons.star_rounded,
+        size: inner,
+        color: Colors.white,
+      ),
+      MoveQuality.good => Icon(
+        Icons.check_rounded,
+        size: inner,
+        color: Colors.white,
+      ),
+      MoveQuality.book => Icon(
+        Icons.menu_book_rounded,
+        size: inner * 0.9,
+        color: Colors.white,
+      ),
+      _ => Text(
+        switch (quality) {
+          MoveQuality.brilliant => '!!',
+          MoveQuality.inaccuracy => '?!',
+          MoveQuality.mistake => '?',
+          _ => '??',
+        },
+        style: TextStyle(
+          fontSize: size * 0.46,
+          height: 1,
+          fontWeight: FontWeight.w900,
+          color: Colors.white,
+          letterSpacing: -0.5,
+        ),
+      ),
+    };
+    return Container(
+      key: ValueKey<String>('move-quality-icon-${quality.name}'),
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: colorOf(quality),
+        border: Border.all(color: Colors.white, width: size * 0.07),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x55000000),
+            blurRadius: 3,
+            offset: Offset(0, 1),
+          ),
+        ],
+      ),
+      child: mark,
+    );
+  }
 }
