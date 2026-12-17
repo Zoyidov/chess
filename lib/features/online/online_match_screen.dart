@@ -429,11 +429,16 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
                 child: !c.loaded
                     ? const Center(child: CircularProgressIndicator())
                     : SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                        padding: const EdgeInsets.fromLTRB(4, 12, 4, 12),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            bar(top),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                              child: bar(top),
+                            ),
                             const SizedBox(height: 10),
                             BoardStage(
                               stamp: c.result == null
@@ -468,66 +473,84 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
                               ),
                             ),
                             const SizedBox(height: 10),
-                            bar(bottom),
-                            const SizedBox(height: 10),
-                            if (c.drawOffered) ...[
-                              _drawBanner(context),
-                              const SizedBox(height: 10),
-                            ],
-                            if (c.data?.status == OnlineGameStatus.pending &&
-                                c.data?.invitee == c.myUid) ...[
-                              _inviteBanner(context),
-                              const SizedBox(height: 10),
-                            ],
-                            if (c.pendingPromotion != null)
-                              PromotionPicker(
-                                side: c.mySide,
-                                onPick: c.choosePromotion,
-                                onCancel: c.cancelPromotion,
-                              )
-                            else
-                              SecretBestMoveArea(
-                                enabled: bestMoveAllowed,
-                                holdFor: rated
-                                    ? kRatedHelpHold
-                                    : kLongPressTimeout,
-                                onAsk: () {
-                                  // Says the hold was long enough.
-                                  if (rated && settings.vibration) {
-                                    unawaited(HapticFeedback.mediumImpact());
-                                  }
-                                  _bestMove.show(c.position.fen);
-                                },
-                                child: Padding(
-                                  // Room for a finger to rest on.
-                                  padding: EdgeInsets.symmetric(
-                                    vertical: help ? 14 : 0,
-                                  ),
-                                  child: Text(
-                                    _status(s),
-                                    key: const ValueKey('online-status'),
-                                    textAlign: TextAlign.center,
-                                    style: AppTypography.body(
-                                      size: 12,
-                                      weight: 700,
-                                      letterSpacing: 0.4,
-                                      color: c.checkSquare != null && c.isActive
-                                          ? p.negative
-                                          : p.textPrimary,
-                                    ),
-                                  ),
-                                ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
                               ),
-                            const SizedBox(height: 10),
-                            CapturedPiecesCard(game: c.game, mySide: c.mySide),
-                            if (c.data?.isOver ?? false) ...[
-                              const SizedBox(height: 12),
-                              if (c.result != null)
-                                BrutalistButton(
-                                  label: s.matchFinished,
-                                  onPressed: _openResult,
-                                ),
-                            ],
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  bar(bottom),
+                                  const SizedBox(height: 10),
+                                  if (c.drawOffered) ...[
+                                    _drawBanner(context),
+                                    const SizedBox(height: 10),
+                                  ],
+                                  if (c.data?.status ==
+                                          OnlineGameStatus.pending &&
+                                      c.data?.invitee == c.myUid) ...[
+                                    _inviteBanner(context),
+                                    const SizedBox(height: 10),
+                                  ],
+                                  if (c.pendingPromotion != null)
+                                    PromotionPicker(
+                                      side: c.mySide,
+                                      onPick: c.choosePromotion,
+                                      onCancel: c.cancelPromotion,
+                                    )
+                                  else
+                                    SecretBestMoveArea(
+                                      enabled: bestMoveAllowed,
+                                      holdFor: rated
+                                          ? kRatedHelpHold
+                                          : kLongPressTimeout,
+                                      onAsk: () {
+                                        // Says the hold was long enough.
+                                        if (rated && settings.vibration) {
+                                          unawaited(
+                                            HapticFeedback.mediumImpact(),
+                                          );
+                                        }
+                                        _bestMove.show(c.position.fen);
+                                      },
+                                      child: Padding(
+                                        // Room for a finger to rest on.
+                                        padding: EdgeInsets.symmetric(
+                                          vertical: help ? 14 : 0,
+                                        ),
+                                        child: Text(
+                                          _status(s),
+                                          key: const ValueKey('online-status'),
+                                          textAlign: TextAlign.center,
+                                          style: AppTypography.body(
+                                            size: 12,
+                                            weight: 700,
+                                            letterSpacing: 0.4,
+                                            color:
+                                                c.checkSquare != null &&
+                                                    c.isActive
+                                                ? p.negative
+                                                : p.textPrimary,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  const SizedBox(height: 10),
+                                  CapturedPiecesCard(
+                                    game: c.game,
+                                    mySide: c.mySide,
+                                  ),
+                                  if (c.data?.isOver ?? false) ...[
+                                    const SizedBox(height: 12),
+                                    if (c.result != null)
+                                      BrutalistButton(
+                                        label: s.matchFinished,
+                                        onPressed: _openResult,
+                                      ),
+                                  ],
+                                ],
+                              ),
+                            ),
                           ],
                         ),
                       ),
