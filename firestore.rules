@@ -130,17 +130,23 @@ service cloud.firestore {
           && request.resource.data.updatedAt == request.time;
       }
 
-      // Friends list. A friendship is written by the player who accepts a
-      // request: their own entry and the requester's entry, in one batch.
+      // Players I follow. A follow is written by the follower alone, with
+      // follow: true, so the server can tell the player they follow. Older
+      // friendships were written by the player who accepted a request:
+      // their own entry and the requester's entry, in one batch.
       match /friends/{fid} {
         allow read: if isUser(uid);
         allow create: if signedIn()
-          && request.resource.data.keys().hasOnly(['name', 'since'])
+          && request.resource.data.keys().hasOnly(['name', 'since', 'follow'])
           && nameOk(request.resource.data.name)
           && request.resource.data.since == request.time
           && (
+            // I follow someone else.
+            (isUser(uid) && fid != uid
+              && request.resource.data.follow == true
+              && exists(/databases/$(database)/documents/users/$(fid)))
             // My entry for someone whose request to me I'm accepting.
-            (isUser(uid) && requestExists(fid, uid))
+            || (isUser(uid) && requestExists(fid, uid))
             // Their entry for me, when I accept their request.
             || (isUser(fid) && requestExists(uid, fid))
           );
@@ -348,9 +354,10 @@ service cloud.firestore {
               && get(/databases/$(database)/documents/queue/$(opp)).data.open == true
               && get(/databases/$(database)/documents/queue/$(opp)).data.tcKey == d.tcKey
               && getAfter(/databases/$(database)/documents/queue/$(opp)).data.gameId == gid)
-            // Challenge to someone who has me on their friends list.
+            // Challenge to someone I follow, or who follows me.
             || (d.status == 'pending' && d.invitee == opp
-              && exists(/databases/$(database)/documents/users/$(opp)/friends/$(me)))
+              && (exists(/databases/$(database)/documents/users/$(opp)/friends/$(me))
+                || exists(/databases/$(database)/documents/users/$(me)/friends/$(opp))))
             // Game code: I join the open room the opponent made, and close
             // it with this game's id in the same transaction.
             // Rated only if the room's owner opened it as rated.

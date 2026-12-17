@@ -55,12 +55,14 @@ class DashboardScreen extends StatelessWidget {
     );
 
     return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Stays put while the dashboard scrolls under it.
+          Padding(
+            key: const ValueKey('dashboard-top-bar'),
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 BrandHeaderLogo(line1: s.brandLine1, line2: s.brandLine2),
@@ -100,325 +102,342 @@ class DashboardScreen extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 10),
-
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
+          ),
+          const SizedBox(height: 10),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        s.dashboardTitle,
-                        style: AppTypography.display(
-                          size: 40,
-                          color: p.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        s.stats.greeting(now, online.profile?.displayName),
-                        key: const ValueKey('dashboard-greeting'),
-                        style: AppTypography.body(
-                          size: 13,
-                          color: p.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  width: 72,
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  decoration: BoxDecoration(
-                    color: p.surface,
-                    border: Border.all(color: p.border, width: 1),
-                  ),
-                  child: Column(
-                    children: [
-                      Text(
-                        '${now.day}',
-                        style: AppTypography.display(
-                          size: 24,
-                          height: 1.0,
-                          color: p.textPrimary,
-                        ),
-                      ),
-                      Text(
-                        s.stats.monthShort(now),
-                        style: AppTypography.body(
-                          size: 9,
-                          weight: 700,
-                          color: p.textPrimary,
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 2),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            s.stats.weekday(now),
-                            style: AppTypography.body(
-                              size: 7.5,
-                              color: p.textSecondary,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-
-            // Playing a friend is the first thing on the page.
-            _PlayCard(),
-            const SizedBox(height: 12),
-
-            // Rating card: the online rating, today's change and the last
-            // 30 days. Guests are asked to sign in.
-            BrutalistCard(
-              inverted: true,
-              padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
-              onTap: rating == null
-                  ? openSignIn
-                  : () => settings.setMainTabIndex(2),
-              child: SizedBox(
-                height: 148,
-                child: Stack(
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          s.dailyRating,
-                          style: AppTypography.body(
-                            size: 10,
-                            weight: 600,
-                            letterSpacing: 1.0,
-                            color: p.heroTextSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.baseline,
-                          textBaseline: TextBaseline.alphabetic,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              rating == null ? '—' : '$rating',
-                              key: const ValueKey('dashboard-rating'),
+                              s.dashboardTitle,
                               style: AppTypography.display(
-                                size: 46,
-                                height: 0.9,
-                                color: p.heroTextPrimary,
+                                size: 40,
+                                color: p.textPrimary,
                               ),
                             ),
-                            if (rating != null) ...[
-                              const SizedBox(width: 6),
-                              Flexible(
+                            const SizedBox(height: 4),
+                            Text(
+                              s.stats.greeting(
+                                now,
+                                online.profile?.displayName,
+                              ),
+                              key: const ValueKey('dashboard-greeting'),
+                              style: AppTypography.body(
+                                size: 13,
+                                color: p.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        width: 72,
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        decoration: BoxDecoration(
+                          color: p.surface,
+                          border: Border.all(color: p.border, width: 1),
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              '${now.day}',
+                              style: AppTypography.display(
+                                size: 24,
+                                height: 1.0,
+                                color: p.textPrimary,
+                              ),
+                            ),
+                            Text(
+                              s.stats.monthShort(now),
+                              style: AppTypography.body(
+                                size: 9,
+                                weight: 700,
+                                color: p.textPrimary,
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 2,
+                              ),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
                                 child: Text(
-                                  '${today > 0 ? '+' : ''}$today ${s.stats.ratingToday}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                  s.stats.weekday(now),
                                   style: AppTypography.body(
-                                    size: 12,
-                                    weight: 700,
-                                    color: today > 0
-                                        ? p.positive
-                                        : today < 0
-                                        ? p.negative
-                                        : p.heroTextSecondary,
+                                    size: 7.5,
+                                    color: p.textSecondary,
                                   ),
                                 ),
                               ),
-                            ],
+                            ),
                           ],
                         ),
-                        const SizedBox(height: 4),
-                        SizedBox(
-                          width: 190,
-                          child: Text(
-                            rating == null ? s.stats.noRatingYet : s.yourRating,
-                            maxLines: 2,
-                            style: AppTypography.body(
-                              size: 10.5,
-                              color: p.heroTextSecondary,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Playing a friend is the first thing on the page.
+                  _PlayCard(),
+                  const SizedBox(height: 12),
+
+                  // Rating card: the online rating, today's change and the last
+                  // 30 days. Guests are asked to sign in.
+                  BrutalistCard(
+                    inverted: true,
+                    padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+                    onTap: rating == null
+                        ? openSignIn
+                        : () => settings.setMainTabIndex(2),
+                    child: SizedBox(
+                      height: 148,
+                      child: Stack(
+                        children: [
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                s.dailyRating,
+                                style: AppTypography.body(
+                                  size: 10,
+                                  weight: 600,
+                                  letterSpacing: 1.0,
+                                  color: p.heroTextSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.baseline,
+                                textBaseline: TextBaseline.alphabetic,
+                                children: [
+                                  Text(
+                                    rating == null ? '—' : '$rating',
+                                    key: const ValueKey('dashboard-rating'),
+                                    style: AppTypography.display(
+                                      size: 46,
+                                      height: 0.9,
+                                      color: p.heroTextPrimary,
+                                    ),
+                                  ),
+                                  if (rating != null) ...[
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        '${today > 0 ? '+' : ''}$today ${s.stats.ratingToday}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTypography.body(
+                                          size: 12,
+                                          weight: 700,
+                                          color: today > 0
+                                              ? p.positive
+                                              : today < 0
+                                              ? p.negative
+                                              : p.heroTextSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              SizedBox(
+                                width: 190,
+                                child: Text(
+                                  rating == null
+                                      ? s.stats.noRatingYet
+                                      : s.yourRating,
+                                  maxLines: 2,
+                                  style: AppTypography.body(
+                                    size: 10.5,
+                                    color: p.heroTextSecondary,
+                                  ),
+                                ),
+                              ),
+                              const Spacer(),
+                              if (series.length >= 2)
+                                SizedBox(
+                                  width: 170,
+                                  child: SparklineChart(
+                                    values: <double>[
+                                      for (final int v in series) v.toDouble(),
+                                    ],
+                                    lineColor: p.heroTextPrimary,
+                                    height: 30,
+                                  ),
+                                )
+                              else if (rating == null)
+                                Text(
+                                  s.stats.signInForRating,
+                                  style: AppTypography.body(
+                                    size: 11,
+                                    weight: 700,
+                                    letterSpacing: 0.8,
+                                    color: p.heroTextPrimary,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const Positioned(
+                            right: 26,
+                            bottom: -6,
+                            child: SculptedChessPiece(
+                              type: ChessPieceType.king,
+                              side: PieceSide.black,
+                              size: 98,
+                              rimColor: Colors.white54,
                             ),
+                          ),
+                          Positioned(
+                            right: 0,
+                            top: 0,
+                            child: InkWell(
+                              onTap: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const QuickActionsScreen(),
+                                  ),
+                                );
+                              },
+                              child: Container(
+                                width: 30,
+                                height: 30,
+                                color: AppColors.pureWhite,
+                                alignment: Alignment.center,
+                                child: const Icon(
+                                  Icons.north_east,
+                                  size: 16,
+                                  color: AppColors.jetBlack,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  if (rating != null)
+                    _RankCard(rating: rating)
+                  else
+                    _RecordCard(stats: stats),
+                  const SizedBox(height: 12),
+
+                  // Today's puzzle, picked by date from the built-in set.
+                  BrutalistCard(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                s.todaysChallenge,
+                                style: AppTypography.body(
+                                  size: 10,
+                                  weight: 600,
+                                  letterSpacing: 0.8,
+                                  color: p.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                s.stats.mateIn(puzzle.mateIn),
+                                style: AppTypography.display(
+                                  size: 23,
+                                  color: p.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                s.stats.mateInDesc(
+                                  puzzle.sideToMove == PieceSide.white,
+                                  puzzle.rating,
+                                ),
+                                style: AppTypography.body(
+                                  size: 11,
+                                  color: p.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              BrutalistButton(
+                                key: const ValueKey('daily-puzzle'),
+                                label: s.startChallenge,
+                                height: 40,
+                                onPressed: () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => ActivePuzzleScreen(
+                                        puzzleIndex: puzzleIdx,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
                           ),
                         ),
-                        const Spacer(),
-                        if (series.length >= 2)
-                          SizedBox(
-                            width: 170,
-                            child: SparklineChart(
-                              values: <double>[
-                                for (final int v in series) v.toDouble(),
-                              ],
-                              lineColor: p.heroTextPrimary,
-                              height: 30,
-                            ),
-                          )
-                        else if (rating == null)
-                          Text(
-                            s.stats.signInForRating,
-                            style: AppTypography.body(
-                              size: 11,
-                              weight: 700,
-                              letterSpacing: 0.8,
-                              color: p.heroTextPrimary,
-                            ),
-                          ),
+                        const SizedBox(width: 14),
+                        MiniChessBoard(
+                          size: 98,
+                          boardTheme: settings.boardTheme,
+                          board: ChessPosition.fromFen(puzzle.fen).board,
+                        ),
                       ],
                     ),
-                    const Positioned(
-                      right: 26,
-                      bottom: -6,
-                      child: SculptedChessPiece(
-                        type: ChessPieceType.king,
-                        side: PieceSide.black,
-                        size: 98,
-                        rimColor: Colors.white54,
-                      ),
-                    ),
-                    Positioned(
-                      right: 0,
-                      top: 0,
-                      child: InkWell(
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const QuickActionsScreen(),
-                            ),
-                          );
-                        },
-                        child: Container(
-                          width: 30,
-                          height: 30,
-                          color: AppColors.pureWhite,
-                          alignment: Alignment.center,
-                          child: const Icon(
-                            Icons.north_east,
-                            size: 16,
-                            color: AppColors.jetBlack,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
+                  ),
+                  const SizedBox(height: 14),
 
-            if (rating != null)
-              _RankCard(rating: rating)
-            else
-              _RecordCard(stats: stats),
-            const SizedBox(height: 12),
-
-            // Today's puzzle, picked by date from the built-in set.
-            BrutalistCard(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          s.todaysChallenge,
-                          style: AppTypography.body(
-                            size: 10,
-                            weight: 600,
-                            letterSpacing: 0.8,
-                            color: p.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          s.stats.mateIn(puzzle.mateIn),
-                          style: AppTypography.display(
-                            size: 23,
-                            color: p.textPrimary,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          s.stats.mateInDesc(
-                            puzzle.sideToMove == PieceSide.white,
-                            puzzle.rating,
-                          ),
-                          style: AppTypography.body(
-                            size: 11,
-                            color: p.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        BrutalistButton(
-                          key: const ValueKey('daily-puzzle'),
-                          label: s.startChallenge,
-                          height: 40,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: BrutalistButton(
+                          label: s.quickActionsTitle,
+                          outlined: true,
+                          height: 44,
                           onPressed: () {
                             Navigator.of(context).push(
                               MaterialPageRoute<void>(
-                                builder: (_) =>
-                                    ActivePuzzleScreen(puzzleIndex: puzzleIdx),
+                                builder: (_) => const QuickActionsScreen(),
                               ),
                             );
                           },
                         ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  MiniChessBoard(
-                    size: 98,
-                    boardTheme: settings.boardTheme,
-                    board: ChessPosition.fromFen(puzzle.fen).board,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: BrutalistButton(
+                          label: s.highlightsTitle,
+                          outlined: true,
+                          height: 44,
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const HighlightsScreen(),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 14),
-
-            Row(
-              children: [
-                Expanded(
-                  child: BrutalistButton(
-                    label: s.quickActionsTitle,
-                    outlined: true,
-                    height: 44,
-                    onPressed: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const QuickActionsScreen(),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: BrutalistButton(
-                    label: s.highlightsTitle,
-                    outlined: true,
-                    height: 44,
-                    onPressed: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const HighlightsScreen(),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

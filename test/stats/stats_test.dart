@@ -287,6 +287,26 @@ void main() {
       expect(find.byKey(const ValueKey('history-empty')), findsOneWidget);
     });
 
+    testWidgets('the home screen top bar stays put while it scrolls', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 700));
+      await tester.pumpWidget(host(const DashboardScreen()));
+      await tester.pump(const Duration(milliseconds: 300));
+      final Finder bar = find.byKey(const ValueKey('dashboard-top-bar'));
+      final Finder greeting = find.byKey(const ValueKey('dashboard-greeting'));
+      final double barY = tester.getTopLeft(bar).dy;
+      final double greetingY = tester.getTopLeft(greeting).dy;
+      await tester.drag(
+        find.byType(SingleChildScrollView).first,
+        const Offset(0, -200),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.getTopLeft(bar).dy, barY);
+      expect(tester.getTopLeft(greeting).dy, lessThan(greetingY));
+      expect(find.byKey(const ValueKey('dashboard-profile')), findsOneWidget);
+    });
+
     testWidgets('played games show up in analytics and history', (
       tester,
     ) async {

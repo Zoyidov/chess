@@ -20,6 +20,9 @@ class MemoryOnlineBackend {
   final Map<String, SyncedProgress> progress = {};
   final Map<String, Map<String, FriendInfo>> friends = {};
   final Map<String, FriendRequest> requests = {};
+
+  /// Every follow, in order: the server tells `to` about each one.
+  final List<({String from, String to})> follows = [];
   final Map<String, Map<String, dynamic>> games = {};
   final Map<String, Map<String, dynamic>> queue = {};
   final Map<String, Map<String, dynamic>> rooms = {};
@@ -484,6 +487,28 @@ class MemoryOnlineService extends OnlineService {
   }
 
   @override
+  Future<PlayerProfile?> findPlayer(String query) async {
+    final PlayerProfile? byCode = await findPlayerByCode(query);
+    if (byCode != null) return byCode;
+    final String? key = usernameKey(query);
+    final String? uid = key == null ? null : backend.usernames[key];
+    return uid == null ? null : backend.profile(uid);
+  }
+
+  @override
+  Future<void> follow(PlayerProfile to) async {
+    final String uid = _uid;
+    if (to.uid == uid) throw const OnlineException('self');
+    backend.friends.putIfAbsent(uid, () => {})[to.uid] = FriendInfo(
+      uid: to.uid,
+      name: to.displayName,
+      since: backend.now(),
+    );
+    backend.follows.add((from: uid, to: to.uid));
+    backend.changed();
+  }
+
+  @override
   Future<PlayerProfile?> getProfile(String uid) async => backend.profile(uid);
 
   @override
@@ -525,7 +550,6 @@ class MemoryOnlineService extends OnlineService {
   @override
   Future<void> removeFriend(String uid) async {
     backend.friends[_uid]?.remove(uid);
-    backend.friends[uid]?.remove(_uid);
     backend.changed();
   }
 

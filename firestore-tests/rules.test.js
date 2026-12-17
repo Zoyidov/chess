@@ -291,6 +291,33 @@ describe('friends', () => {
   });
 });
 
+describe('follows', () => {
+  test('anyone can follow a player in one step, and unfollow', async () => {
+    await seedUsers('alice', 'bob');
+    const f = db('alice');
+    await assertSucceeds(
+      f.doc('users/alice/friends/bob').set({ name: 'bob', since: ts(), follow: true }),
+    );
+    await assertSucceeds(f.doc('users/alice/friends/bob').delete());
+  });
+
+  test("a follow is only for my own list, of a real player who isn't me", async () => {
+    await seedUsers('alice', 'bob');
+    const f = db('alice');
+    await assertFails(
+      f.doc('users/bob/friends/alice').set({ name: 'alice', since: ts(), follow: true }),
+    );
+    await assertFails(
+      f.doc('users/alice/friends/alice').set({ name: 'alice', since: ts(), follow: true }),
+    );
+    await assertFails(
+      f.doc('users/alice/friends/ghost').set({ name: 'ghost', since: ts(), follow: true }),
+    );
+    // Without follow: true it is still a friendship, which needs a request.
+    await assertFails(f.doc('users/alice/friends/bob').set({ name: 'bob', since: ts() }));
+  });
+});
+
 describe('matchmaking', () => {
   test('a waiting player is taken into a new game', async () => {
     await seedUsers('alice', 'bob');
@@ -361,6 +388,25 @@ describe('challenges', () => {
     await assertSucceeds(db('alice').doc('games/c3').set(g));
     await assertSucceeds(
       db('alice').doc('games/c3').update({ status: 'aborted', drawOffer: null, finishedAt: ts() }),
+    );
+  });
+
+  test('either side of a follow can challenge the other', async () => {
+    await seedUsers('alice', 'bob', 'carol');
+    await seed((f) =>
+      f.doc('users/alice/friends/bob').set({ name: 'bob', since: Timestamp.now(), follow: true }),
+    );
+    // Alice follows Bob, so Alice can challenge Bob...
+    await assertSucceeds(
+      db('alice').doc('games/f1').set(
+        newGame({ white: 'alice', black: 'bob', createdBy: 'alice', invitee: 'bob', rated: false }),
+      ),
+    );
+    // ...and Bob can challenge Alice back.
+    await assertSucceeds(
+      db('bob').doc('games/f2').set(
+        newGame({ white: 'alice', black: 'bob', createdBy: 'bob', invitee: 'alice', rated: false }),
+      ),
     );
   });
 

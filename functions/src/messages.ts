@@ -313,6 +313,27 @@ export function pushForFriendAccepted(r: FriendRequestDoc): Push {
   };
 }
 
+/** Someone started following `to`. Opens the friends screen, where they can follow back. */
+export function pushForFollow(to: string, followerName: string): Push {
+  const who = followerName || "?";
+  return {
+    uid: to,
+    type: "friendRequest",
+    text: (l) => ({
+      title: pick(l, {
+        uz: "Yangi kuzatuvchi",
+        ru: "Новый подписчик",
+        en: "New follower",
+      }),
+      body: pick(l, {
+        uz: `${who} sizni kuzata boshladi. Endi u bilan o'ynay olasiz`,
+        ru: `${who} подписался(ась) на вас. Теперь можно сыграть`,
+        en: `${who} started following you. You can play each other now`,
+      }),
+    }),
+  };
+}
+
 /**
  * An account is signed in on one device at a time: users/{uid}/private/session
  * names it. Pushes go to that device's tokens only. Tokens saved by an older

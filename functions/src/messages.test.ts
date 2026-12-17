@@ -7,6 +7,7 @@ import {
   pushesForGameUpdate,
   pushesForNewGame,
   pushForFriendAccepted,
+  pushForFollow,
   pushForFriendRequest,
 } from "./messages";
 
@@ -93,4 +94,12 @@ test("pushes go to the device the account is signed in on", () => {
   assert.deepEqual(devicesToNotify(devices, "other"), [2]);
   // No session written yet: every device, as before.
   assert.deepEqual(devicesToNotify(devices, undefined), [0, 1, 2]);
+});
+
+test("a follow tells the followed player who it was", () => {
+  const p = pushForFollow("b", "Vali");
+  assert.equal(p.uid, "b");
+  assert.equal(p.type, "friendRequest");
+  assert.match(p.text("uz").body, /Vali/);
+  assert.match(pushForFollow("b", "").text("en").body, /\?/);
 });
