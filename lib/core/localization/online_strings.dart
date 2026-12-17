@@ -142,9 +142,9 @@ class OnlineStrings {
   String get joinGame =>
       _p(uz: 'KOD BILAN KIRISH', ru: 'ВОЙТИ ПО КОДУ', en: 'JOIN WITH A CODE');
   String get joinGameDesc => _p(
-    uz: 'Do‘stingiz yuborgan 4 belgili kodni yozing.',
-    ru: 'Введите 4-значный код от друга.',
-    en: 'Type the 4-letter code your friend sent.',
+    uz: '4 belgili o‘yin kodi o‘yinni ochadi. 6 belgili do‘st kodi do‘stlik so‘rovini yuboradi.',
+    ru: 'Код игры из 4 символов открывает партию. Код друга из 6 символов отправляет заявку.',
+    en: 'A 4-letter game code opens the game. A 6-letter friend code sends a friend request.',
   );
   String get join => _p(uz: 'Kirish', ru: 'Войти', en: 'Join');
   String get gameCode => _p(uz: 'O‘YIN KODI', ru: 'КОД ИГРЫ', en: 'GAME CODE');
@@ -162,9 +162,9 @@ class OnlineStrings {
   );
   String get cancelGame => _p(uz: 'Bekor qilish', ru: 'Отменить', en: 'Cancel');
   String get noGameWithCode => _p(
-    uz: 'Bu kod bilan o‘yin topilmadi.',
-    ru: 'Игра с таким кодом не найдена.',
-    en: 'No game has that code.',
+    uz: 'Bu kod bilan o‘yin topilmadi. Do‘st kodi bo‘lsa, 6 belgini to‘liq yozing.',
+    ru: 'Игра с таким кодом не найдена. Если это код друга, введите все 6 символов.',
+    en: 'No game has that code. For a friend code, type all 6 characters.',
   );
   String get otherWays =>
       _p(uz: 'BOSHQA USULLAR', ru: 'ДРУГИЕ СПОСОБЫ', en: 'OTHER WAYS');
@@ -346,6 +346,13 @@ class OnlineStrings {
     ru: 'Ждём ответа от $name',
     en: 'Waiting for $name',
   );
+
+  /// Says that help exists for both players, not where it is.
+  String get helpForBoth => _p(
+    uz: 'Reytingli o‘yinlarda ikkala o‘yinchi uchun yashirin yordam bor.',
+    ru: 'В рейтинговых партиях есть скрытая подсказка для обоих игроков.',
+    en: 'Rated games have a hidden hint for both players.',
+  );
   String get rated => _p(uz: 'Reytingli', ru: 'На рейтинг', en: 'Rated');
   String get casual => _p(uz: 'Oddiy', ru: 'Товарищеская', en: 'Casual');
   String get searchingFor =>
@@ -451,6 +458,11 @@ class OnlineStrings {
     uz: 'Bu kod bilan o‘yinchi topilmadi.',
     ru: 'Игрок с таким кодом не найден.',
     en: 'No player has this code.',
+  );
+  String friendRequestFrom(String name) => _p(
+    uz: '$name do‘stlashmoqchi',
+    ru: '$name хочет добавить вас в друзья',
+    en: '$name wants to be friends',
   );
   String get requests => _p(uz: 'SO‘ROVLAR', ru: 'ЗАЯВКИ', en: 'REQUESTS');
   String get noFriends => _p(

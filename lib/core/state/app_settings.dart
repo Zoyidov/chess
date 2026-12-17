@@ -61,6 +61,9 @@ class AppSettingsController extends ChangeNotifier {
   int _puzzleSeconds = 0;
   int _puzzleTimed = 0;
   final Set<String> _puzzleDays = <String>{};
+
+  /// Accounts already told about the help in rated games.
+  final Set<String> _helpNoteSeen = <String>{};
   final Set<String> _completedLessons = <String>{};
   int _lessonXp = 0;
 
@@ -183,6 +186,12 @@ class AppSettingsController extends ChangeNotifier {
       : Duration(seconds: (_puzzleSeconds / _puzzleTimed).round());
 
   /// Whether a puzzle was solved on [day].
+  bool helpNoteSeen(String uid) => _helpNoteSeen.contains(uid);
+
+  void markHelpNoteSeen(String uid) {
+    if (_helpNoteSeen.add(uid)) notifyListeners();
+  }
+
   bool solvedPuzzleOn(DateTime day) => _puzzleDays.contains(_dayKey(day));
 
   /// Days in a row with a solved puzzle, counting today or yesterday.
@@ -250,6 +259,10 @@ class AppSettingsController extends ChangeNotifier {
       values.where((v) => v.name == name).firstOrNull ?? fallback;
 
   void _restore(Map<String, dynamic> m) {
+    _helpNoteSeen.addAll(<String>[
+      for (final Object? e in (m['helpNoteSeen'] as List?) ?? const [])
+        if (e is String) e,
+    ]);
     _locale = _enum(AppLocale.values, m['locale'], _locale);
     _themeMode = _enum(ThemeMode.values, m['themeMode'], _themeMode);
     _boardTheme = _enum(BoardThemeType.values, m['boardTheme'], _boardTheme);
@@ -311,6 +324,7 @@ class AppSettingsController extends ChangeNotifier {
         'vibration': _vibration,
         'onboarded': _onboarded,
         'notifications': _notificationsEnabled,
+        'helpNoteSeen': _helpNoteSeen.toList(),
         'progress': progress.toMap(),
         'puzzleStats': <String, dynamic>{
           'moves': _puzzleMoves,

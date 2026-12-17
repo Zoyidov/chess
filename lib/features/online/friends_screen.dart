@@ -8,8 +8,11 @@ import '../../core/online/online_service.dart';
 import '../../core/state/app_settings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/widgets/brutalist_dialogs.dart';
+import '../../core/widgets/brutalist_icons.dart';
 import '../../core/widgets/brutalist_widgets.dart';
 import '../../core/widgets/chart_widgets.dart';
+import 'incoming_inbox.dart';
 import 'online_lobby_screen.dart';
 import 'online_match_screen.dart';
 
@@ -87,24 +90,15 @@ class _FriendsScreenState extends State<FriendsScreen> {
   }
 
   Future<void> _remove(FriendInfo f) async {
-    final bool? ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(o.removeFriend),
-        content: Text(f.name),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(o.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(o.removeFriend),
-          ),
-        ],
-      ),
+    final bool ok = await confirmBrutalist(
+      context,
+      title: o.removeFriend,
+      message: f.name,
+      confirmLabel: o.delete,
+      glyph: BrutalGlyph.removeUser,
+      danger: true,
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     try {
       await context.online.removeFriend(f.uid);
     } on OnlineException catch (e) {
@@ -216,36 +210,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   SectionLabel(o.requests),
                   const SizedBox(height: 8),
                   for (final FriendRequest r in reqs)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: BrutalistCard(
-                        padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                r.fromName,
-                                style: AppTypography.body(
-                                  size: 13,
-                                  weight: 700,
-                                  color: p.textPrimary,
-                                ),
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: () =>
-                                  svc.answerFriendRequest(r, false),
-                              child: Text(o.decline),
-                            ),
-                            TextButton(
-                              key: ValueKey('accept-friend-${r.from}'),
-                              onPressed: () => svc.answerFriendRequest(r, true),
-                              child: Text(o.accept),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                    FriendRequestTile(request: r),
                   const SizedBox(height: 10),
                 ],
               );
@@ -378,51 +343,102 @@ Future<({TimeControl tc, bool rated})?> showChallengeDialog(
 }) {
   final OnlineStrings o = context.strings.online;
   TimeControl tc = initial;
-  bool rated = false;
-  return showDialog<({TimeControl tc, bool rated})>(
+  bool rated = true;
+  return showBrutalistDialog<({TimeControl tc, bool rated})>(
     context: context,
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setLocal) => AlertDialog(
-        title: Text(o.challenge),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(o.timeControl),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final TimeControl t in TimeControl.presets)
-                  ChoiceChip(
-                    label: Text(t.key),
-                    selected: t == tc,
-                    onSelected: (_) => setLocal(() => tc = t),
-                  ),
-              ],
+      builder: (ctx, setLocal) {
+        final p = ctx.palette;
+        return BrutalistDialog(
+          title: o.challenge,
+          glyph: BrutalGlyph.swords,
+          actions: [
+            DialogAction(
+              key: const ValueKey('dialog-cancel'),
+              label: o.cancel,
+              onPressed: () => Navigator.of(ctx).pop(),
             ),
-            const SizedBox(height: 8),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(o.rated),
-              value: rated,
-              onChanged: (v) => setLocal(() => rated = v),
+            DialogAction(
+              key: const ValueKey('send-challenge'),
+              label: o.challenge,
+              primary: true,
+              onPressed: () => Navigator.of(ctx).pop((tc: tc, rated: rated)),
             ),
           ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(o.cancel),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                o.timeControl,
+                style: AppTypography.body(
+                  size: 12,
+                  weight: 600,
+                  color: p.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final TimeControl t in TimeControl.presets)
+                    Material(
+                      color: t == tc ? p.invertedFill : p.surface,
+                      child: InkWell(
+                        onTap: () => setLocal(() => tc = t),
+                        child: Container(
+                          constraints: const BoxConstraints(minWidth: 58),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 11,
+                          ),
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: p.strongBorder,
+                              width: 1.5,
+                            ),
+                          ),
+                          child: Text(
+                            t.key,
+                            textAlign: TextAlign.center,
+                            style: AppTypography.body(
+                              size: 13,
+                              weight: 700,
+                              tabular: true,
+                              color: t == tc ? p.invertedText : p.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      o.rated,
+                      style: AppTypography.body(
+                        size: 14,
+                        weight: 600,
+                        color: p.textPrimary,
+                      ),
+                    ),
+                  ),
+                  Switch(
+                    value: rated,
+                    activeThumbColor: p.invertedText,
+                    activeTrackColor: p.invertedFill,
+                    onChanged: (v) => setLocal(() => rated = v),
+                  ),
+                ],
+              ),
+            ],
           ),
-          TextButton(
-            key: const ValueKey('send-challenge'),
-            onPressed: () => Navigator.of(ctx).pop((tc: tc, rated: rated)),
-            child: Text(o.challenge),
-          ),
-        ],
-      ),
+        );
+      },
     ),
   );
 }

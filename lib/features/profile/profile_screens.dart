@@ -11,6 +11,8 @@ import '../../core/state/app_settings.dart';
 import '../../core/stats/player_stats.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/widgets/brutalist_dialogs.dart';
+import '../../core/widgets/brutalist_icons.dart';
 import '../../core/widgets/brutalist_widgets.dart';
 import '../../core/widgets/chart_widgets.dart';
 import '../../core/widgets/chess_artwork.dart';
@@ -782,25 +784,16 @@ class SettingsScreen extends StatelessWidget {
     OnlineService svc,
   ) async {
     final OnlineStrings o = context.strings.online;
-    final bool? yes = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(o.deleteAccount),
-        content: Text(o.deleteAccountConfirm),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(o.cancel),
-          ),
-          FilledButton(
-            key: const ValueKey('confirm-delete'),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(o.delete),
-          ),
-        ],
-      ),
+    final bool yes = await confirmBrutalist(
+      context,
+      title: o.deleteAccount,
+      message: o.deleteAccountConfirm,
+      confirmLabel: o.delete,
+      glyph: BrutalGlyph.trash,
+      danger: true,
+      confirmKey: const ValueKey('confirm-delete'),
     );
-    if (yes != true || !context.mounted) return;
+    if (!yes || !context.mounted) return;
     try {
       await AppRuntime.push?.beforeSignOut();
       await svc.deleteAccount();
@@ -1239,29 +1232,16 @@ class _AccountCard extends StatelessWidget {
 /// out, so ask first.
 Future<bool> _confirmPhoneSignOut(BuildContext context) async {
   final o = context.strings.online;
-  final bool? ok = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      key: const ValueKey('phone-sign-out-dialog'),
-      title: Text(o.signOutPhoneTitle),
-      content: Text(o.signOutPhoneBody),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(false),
-          child: Text(o.cancel),
-        ),
-        TextButton(
-          key: const ValueKey('confirm-phone-sign-out'),
-          onPressed: () => Navigator.of(ctx).pop(true),
-          child: Text(
-            o.signOutAndDelete,
-            style: TextStyle(color: ctx.palette.negative),
-          ),
-        ),
-      ],
-    ),
+  return confirmBrutalist(
+    context,
+    title: o.signOutPhoneTitle,
+    message: o.signOutPhoneBody,
+    confirmLabel: o.signOutAndDelete,
+    glyph: BrutalGlyph.leave,
+    danger: true,
+    dialogKey: const ValueKey('phone-sign-out-dialog'),
+    confirmKey: const ValueKey('confirm-phone-sign-out'),
   );
-  return ok ?? false;
 }
 
 class _AccountTile extends StatelessWidget {

@@ -4,6 +4,8 @@ import '../localization/app_strings.dart';
 import '../state/app_settings.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
+import 'brutalist_dialogs.dart';
+import 'brutalist_icons.dart';
 
 /// Signature 3-square pixel ornament seen on Splash, Choose Experience, and Auth footers.
 class ThreeSquareMark extends StatelessWidget {
@@ -163,47 +165,22 @@ class _CrownBrandPainter extends CustomPainter {
 
 /// Opens a quick modal sheet allowing immediate language (`uz`/`ru`/`en`) and theme switching.
 void showQuickSystemMenu(BuildContext context) {
-  showModalBottomSheet<void>(
+  showBrutalistSheet<void>(
     context: context,
-    backgroundColor: context.palette.surface,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
     builder: (ctx) {
-      final p = ctx.palette;
-      final s = ctx.strings;
       final settings = ctx.settings;
       return AnimatedBuilder(
         animation: settings,
         builder: (context, _) {
-          return SafeArea(
-            child: Container(
-              decoration: BoxDecoration(
-                color: p.surface,
-                border: Border(
-                  top: BorderSide(color: p.strongBorder, width: 1.5),
-                ),
-              ),
-              padding: const EdgeInsets.all(20),
+          final p = context.palette;
+          final s = context.strings;
+          return BrutalistSheet(
+            title: s.languageLabel,
+            child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        s.languageLabel,
-                        style: AppTypography.display(
-                          size: 22,
-                          color: p.textPrimary,
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: Icon(Icons.close, color: p.textPrimary),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
                   Row(
                     children: AppLocale.values.map((loc) {
                       final bool active = settings.locale == loc;
@@ -630,12 +607,12 @@ class BrutalistBottomNav extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = context.strings;
-    final List<({IconData icon, String label})> items = [
-      (icon: Icons.home_outlined, label: s.navHome),
-      (icon: Icons.extension_outlined, label: s.navPuzzles),
-      (icon: Icons.bar_chart_outlined, label: s.navAnalytics),
-      (icon: Icons.groups_outlined, label: s.navSocial),
-      (icon: Icons.person_outline, label: s.navProfile),
+    final List<({BrutalGlyph icon, String label})> items = [
+      (icon: BrutalGlyph.home, label: s.navHome),
+      (icon: BrutalGlyph.puzzle, label: s.navPuzzles),
+      (icon: BrutalGlyph.analysis, label: s.navAnalytics),
+      (icon: BrutalGlyph.people, label: s.navSocial),
+      (icon: BrutalGlyph.user, label: s.navProfile),
     ];
 
     return Container(
@@ -662,7 +639,7 @@ class BrutalistBottomNav extends StatelessWidget {
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(
+                          BrutalIcon(
                             items[i].icon,
                             size: 20,
                             color: active ? p.navActiveIcon : p.navInactiveIcon,

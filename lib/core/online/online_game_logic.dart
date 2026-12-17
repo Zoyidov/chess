@@ -20,6 +20,10 @@ const ServerTime kServerTime = ServerTime._();
 /// delay between reading the clock and the write reaching the server.
 const int kClockGraceMs = 3000;
 
+/// Testing aid: both players of a rated game may ask for the best move, and
+/// both are told so on the board. Set to false for the store release.
+const bool kRatedHelp = true;
+
 /// Data for a new game between [white] and [black].
 Map<String, dynamic> newGameData({
   required PlayerProfile white,
@@ -32,6 +36,7 @@ Map<String, dynamic> newGameData({
 }) {
   return <String, dynamic>{
     if (room != null) 'room': room,
+    if (kRatedHelp && rated && white.helpReady && black.helpReady) 'help': true,
     'white': white.uid,
     'black': black.uid,
     'players': <String>[white.uid, black.uid],
@@ -185,6 +190,9 @@ Map<String, dynamic>? ratingUpdate(
     'lastRatedGame': g.id,
   };
 }
+
+/// Length of a player's friend code.
+const int kFriendCodeLength = 6;
 
 /// Friend codes avoid letters that are easy to mix up (0/O, 1/I).
 const String _codeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

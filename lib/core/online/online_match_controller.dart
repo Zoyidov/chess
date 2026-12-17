@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../chess/chess_game.dart';
+import '../chess/premove.dart';
 import 'online_game_logic.dart';
 import 'online_models.dart';
 import 'online_service.dart';
@@ -52,6 +53,12 @@ class OnlineMatchController extends ChangeNotifier {
   bool _disposed = false;
   Timer? _ticker;
 
+  Premove? _premove;
+  Timer? _premoveTimer;
+
+  /// The move that will be played as soon as it is this player's turn.
+  Premove? get premove => _premove;
+
   /// Ticks while the clock runs, so only the clocks redraw.
   final ValueNotifier<int> clockTick = ValueNotifier<int>(0);
 
@@ -85,6 +92,9 @@ class OnlineMatchController extends ChangeNotifier {
   bool get isOver => (_data?.isOver ?? false) || _missing;
   bool get isMyTurn =>
       isActive && !_corrupt && _pendingUci == null && turn == mySide;
+
+  /// The opponent is thinking, so a move can be set in advance.
+  bool get canPremove => isActive && !_corrupt && turn == opponentSide;
 
   /// The opponent offered a draw and waits for an answer.
   bool get drawOffered =>
@@ -139,11 +149,22 @@ class OnlineMatchController extends ChangeNotifier {
       _pendingUci = null;
     }
     if (_pendingUci == null) _syncBoard(g);
+    if (isMyTurn) {
+      // Squares picked while the opponent was thinking become real moves.
+      if (_selected != null && position[_selected!]?.side == mySide) {
+        _targets = _legalTargets(_selected!);
+      } else {
+        _clearSelection();
+      }
+      _schedulePremove();
+    }
     if (g.isActive) {
       _ticker ??= Timer.periodic(tickInterval, (_) => _tick());
     } else {
       _stopTicker();
       _clearSelection();
+      _dropPremove();
+      _pendingPromotion = null;
     }
     _maybeApplyRating(g);
     notifyListeners();
@@ -211,8 +232,58 @@ class OnlineMatchController extends ChangeNotifier {
 
   // -------------------------------------------------------------- input
 
+  Set<int> _legalTargets(int from) =>
+      position.legalMovesFrom(from).map((m) => m.to).toSet();
+
+  void _dropPremove() {
+    _premove = null;
+    _premoveTimer?.cancel();
+    _premoveTimer = null;
+  }
+
+  /// Plays the premove a moment after the opponent's move, so that move is
+  /// seen first.
+  void _schedulePremove() {
+    if (_premove == null || _premoveTimer != null) return;
+    _premoveTimer = Timer(const Duration(milliseconds: 180), () {
+      final ChessMove? m = _premove?.resolve(position);
+      _dropPremove();
+      if (_disposed) return;
+      if (m != null && isMyTurn) {
+        _send(m);
+      } else {
+        notifyListeners();
+      }
+    });
+  }
+
+  void _tapPremove(int sq) {
+    final int? from = _selected;
+    if (_premove != null) {
+      _dropPremove();
+    } else if (from != null && _targets.contains(sq)) {
+      _premove = Premove(from, sq);
+      _clearSelection();
+      notifyListeners();
+      return;
+    }
+    if (position[sq]?.side == mySide && from != sq) {
+      _selected = sq;
+      _targets = premoveTargets(position, sq);
+    } else {
+      _clearSelection();
+    }
+    notifyListeners();
+  }
+
   void tapSquare(int sq) {
+    if (canPremove) {
+      _tapPremove(sq);
+      return;
+    }
     if (!isMyTurn || _pendingPromotion != null) return;
+    // Touching the board before the premove goes out takes it back.
+    _dropPremove();
     final BoardPiece? piece = position[sq];
     if (_selected != null && _targets.contains(sq)) {
       _tryMove(_selected!, sq);
@@ -223,7 +294,7 @@ class OnlineMatchController extends ChangeNotifier {
         _clearSelection();
       } else {
         _selected = sq;
-        _targets = position.legalMovesFrom(sq).map((m) => m.to).toSet();
+        _targets = _legalTargets(sq);
       }
     } else {
       _clearSelection();
@@ -290,6 +361,8 @@ class OnlineMatchController extends ChangeNotifier {
       if (_disposed) return;
       _error = e is OnlineException ? e.code : 'network';
       _pendingUci = null;
+      _dropPremove();
+      _clearSelection();
       // Go back to what the server has.
       final OnlineGameData? now = _data;
       if (now != null) {
@@ -335,6 +408,7 @@ class OnlineMatchController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _sub.cancel();
+    _premoveTimer?.cancel();
     _stopTicker();
     clockTick.dispose();
     super.dispose();

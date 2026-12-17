@@ -257,6 +257,7 @@ class FirebaseOnlineService extends OnlineService {
       final DateTime sent = DateTime.now();
       await _users.doc(uid).update(<String, dynamic>{
         'lastSeen': FieldValue.serverTimestamp(),
+        'helpReady': kRatedHelp,
       });
       final DocumentSnapshot<Map<String, dynamic>> s = await _users
           .doc(uid)
@@ -853,12 +854,15 @@ class FirebaseOnlineService extends OnlineService {
     if (to.uid == uid) throw const OnlineException('self');
     final PlayerProfile me = _profile ?? await _requireProfile(uid);
     // If they already asked us, accepting is the same as asking back.
-    final DocumentSnapshot<Map<String, dynamic>> back = await _requests
-        .doc(FriendRequest.requestId(to.uid, uid))
-        .get();
-    if (back.exists) {
+    // A query, not a get: the rules refuse to read a request that isn't there.
+    final QuerySnapshot<Map<String, dynamic>> back = await _requests
+        .where('to', isEqualTo: uid)
+        .where('from', isEqualTo: to.uid)
+        .limit(1)
+        .get(const GetOptions(source: Source.server));
+    if (back.docs.isNotEmpty) {
       await answerFriendRequest(
-        FriendRequest.fromMap(back.data()!, readDate: _date),
+        FriendRequest.fromMap(back.docs.first.data(), readDate: _date),
         true,
       );
       return;
@@ -943,7 +947,10 @@ class FirebaseOnlineService extends OnlineService {
       _db.collection('rooms');
 
   @override
-  Future<String> createRoom(TimeControl tc) => _guard(() async {
+  Future<String> createRoom(
+    TimeControl tc, {
+    bool rated = true,
+  }) => _guard(() async {
     final String uid = _uid;
     final PlayerProfile me = await _requireProfile(uid);
     final DateTime staleBefore = serverNow().subtract(const Duration(hours: 1));
@@ -966,6 +973,7 @@ class FirebaseOnlineService extends OnlineService {
             'tcKey': tc.key,
             'baseMs': tc.baseMs,
             'incMs': tc.incMs,
+            'rated': rated,
             'open': true,
             'gameId': null,
             'createdAt': FieldValue.serverTimestamp(),
@@ -1015,7 +1023,8 @@ class FirebaseOnlineService extends OnlineService {
               (d['incMs'] as num).toInt(),
             ),
             createdBy: uid,
-            rated: false,
+            // Rooms from older versions have no flag and stay casual.
+            rated: d['rated'] == true,
             room: c,
           ),
         ),

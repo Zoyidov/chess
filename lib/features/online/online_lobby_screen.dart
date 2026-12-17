@@ -231,19 +231,23 @@ class ChallengeTile extends StatelessWidget {
     final bool incoming = game.invitee == myUid;
     final String other = game.nameOf(game.sideOf(game.opponentOf(myUid))!);
     Future<void> run(Future<void> Function() f, {bool open = false}) async {
+      // Firestore shows our own write before the server confirms it, so this
+      // tile may be gone by then: don't rely on its context afterwards.
+      final NavigatorState nav = Navigator.of(context);
+      final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
       try {
         await f();
-        if (open && context.mounted) {
-          Navigator.of(context).push(
+        if (open && nav.mounted) {
+          nav.push(
             MaterialPageRoute<void>(
               builder: (_) => OnlineMatchScreen(gameId: game.id),
             ),
           );
         }
       } on OnlineException catch (e) {
-        if (!context.mounted) return;
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(o.error(e.code))));
+        if (messenger.mounted) {
+          messenger.showSnackBar(SnackBar(content: Text(o.error(e.code))));
+        }
       }
     }
 
@@ -289,8 +293,10 @@ class ChallengeTile extends StatelessWidget {
                     child: Text(o.accept),
                   ),
                 ] else
+                  // Only the invited player can decline; the sender aborts.
                   TextButton(
-                    onPressed: () => run(() => svc.declineChallenge(game)),
+                    key: ValueKey('cancel-${game.id}'),
+                    onPressed: () => run(() => svc.abort(game)),
                     child: Text(o.cancel),
                   ),
               ],

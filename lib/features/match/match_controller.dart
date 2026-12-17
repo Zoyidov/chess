@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/chess/chess_ai.dart';
 import '../../core/chess/chess_game.dart';
+import '../../core/chess/premove.dart';
 import '../../core/state/app_settings.dart';
 
 /// A move waiting for the player to pick the promotion piece.
@@ -69,6 +70,12 @@ class MatchController extends ChangeNotifier {
   final ValueNotifier<int> clockTick = ValueNotifier<int>(0);
   Timer? _ticker;
   Timer? _aiTimer;
+
+  Premove? _premove;
+  Timer? _premoveTimer;
+
+  /// The move that will be played as soon as it is this player's turn.
+  Premove? get premove => _premove;
   bool _disposed = false;
 
   /// Online and friend games have no server yet, so they are played
@@ -117,6 +124,12 @@ class MatchController extends ChangeNotifier {
   /// Handles a tap on board square [sq]. Selecting, re-selecting and moving
   /// are all done here; promotions wait for [choosePromotion].
   void tapSquare(int sq) {
+    if (canPremove) {
+      _tapPremove(sq);
+      return;
+    }
+    // Touching the board before the premove goes out takes it back.
+    _dropPremove();
     if (isOver || !isHumanTurn || _pendingPromotion != null || _aiThinking) {
       return;
     }
@@ -136,6 +149,51 @@ class MatchController extends ChangeNotifier {
       _clearSelection();
     }
     notifyListeners();
+  }
+
+  /// The AI is thinking, so a move can be set in advance.
+  bool get canPremove => vsAi && !isOver && turn == aiSide;
+
+  void _dropPremove() {
+    _premove = null;
+    _premoveTimer?.cancel();
+    _premoveTimer = null;
+  }
+
+  void _tapPremove(int sq) {
+    final int? from = _selected;
+    if (_premove != null) {
+      _dropPremove();
+    } else if (from != null && _targets.contains(sq)) {
+      _premove = Premove(from, sq);
+      _clearSelection();
+      notifyListeners();
+      return;
+    }
+    if (position[sq]?.side == humanSide && from != sq) {
+      _selected = sq;
+      _targets = premoveTargets(position, sq);
+    } else {
+      _clearSelection();
+    }
+    notifyListeners();
+  }
+
+  /// Plays the premove a moment after the AI's move, so that move is seen
+  /// first.
+  void _schedulePremove() {
+    if (_premove == null) return;
+    _premoveTimer?.cancel();
+    _premoveTimer = Timer(const Duration(milliseconds: 180), () {
+      final ChessMove? m = _premove?.resolve(position);
+      _dropPremove();
+      if (_disposed) return;
+      if (m != null && !isOver && isHumanTurn) {
+        _apply(m);
+      } else {
+        notifyListeners();
+      }
+    });
   }
 
   void _tryMove(int from, int to) {
@@ -185,7 +243,18 @@ class MatchController extends ChangeNotifier {
     final PieceSide mover = turn;
     _stopTurnClock(mover, addIncrement: true);
     _game.play(move);
+    final int? picked = _selected;
     _clearSelection();
+    if (vsAi && mover == aiSide && !_game.isOver) {
+      // A piece picked while the AI was thinking stays picked.
+      if (picked != null && position[picked]?.side == humanSide) {
+        _selected = picked;
+        _targets = position.legalMovesFrom(picked).map((m) => m.to).toSet();
+      }
+      _schedulePremove();
+    } else {
+      _dropPremove();
+    }
     if (_game.isOver) {
       _stopTicker();
     } else {
@@ -209,6 +278,7 @@ class MatchController extends ChangeNotifier {
     _generation++; // drop any AI search in flight
     _aiThinking = false;
     _pendingPromotion = null;
+    _dropPremove();
     final bool wasOver = _game.isOver;
     _stopTurnClock(turn, addIncrement: false);
     _game.undo();
@@ -229,6 +299,7 @@ class MatchController extends ChangeNotifier {
     _generation++;
     _aiThinking = false;
     _pendingPromotion = null;
+    _dropPremove();
     _stopTicker();
     _turnWatch
       ..stop()
@@ -276,6 +347,8 @@ class MatchController extends ChangeNotifier {
     _stopTurnClock(turn, addIncrement: false);
     _stopTicker();
     _clearSelection();
+    _dropPremove();
+    _pendingPromotion = null;
     notifyListeners();
   }
 
@@ -379,6 +452,7 @@ class MatchController extends ChangeNotifier {
     _generation++;
     _stopTicker();
     _aiTimer?.cancel();
+    _premoveTimer?.cancel();
     clockTick.dispose();
     super.dispose();
   }

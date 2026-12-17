@@ -1133,6 +1133,15 @@ class AppStrings {
       _pick(uz: 'Fon musiqasi', ru: 'Фоновая музыка', en: 'Background Music');
   String get notifications =>
       _pick(uz: 'Bildirishnomalar', ru: 'Уведомления', en: 'Notifications');
+  String get piecesTaken => _pick(uz: 'Olingan', ru: 'Взято', en: 'Taken');
+  String get piecesLost => _pick(uz: 'Berilgan', ru: 'Отдано', en: 'Lost');
+  String get gameMenu =>
+      _pick(uz: 'O‘yin menyusi', ru: 'Меню партии', en: 'Game menu');
+  String premoveSet(String from, String to) => _pick(
+    uz: 'Oldindan yurish: $from → $to',
+    ru: 'Предход: $from → $to',
+    en: 'Premove: $from → $to',
+  );
   String get vibration =>
       _pick(uz: 'Tebranish', ru: 'Вибрация', en: 'Vibration');
   String get boardTheme =>

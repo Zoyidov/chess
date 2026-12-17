@@ -69,7 +69,8 @@ service cloud.firestore {
 
       function presence() {
         return request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['lastSeen'])
+            .hasOnly(['lastSeen', 'helpReady'])
+          && request.resource.data.get('helpReady', false) is bool
           && request.resource.data.lastSeen == request.time;
       }
 
@@ -214,7 +215,8 @@ service cloud.firestore {
           && code.matches('^[A-HJ-NP-Z2-9]{4}$')
           && d.keys().hasOnly([
             'uid', 'name', 'tcKey', 'baseMs', 'incMs', 'open', 'gameId',
-            'createdAt'])
+            'createdAt', 'rated'])
+          && d.get('rated', false) is bool
           && d.uid == request.auth.uid
           && nameOk(d.name)
           && d.tcKey is string
@@ -298,7 +300,11 @@ service cloud.firestore {
             'whiteRating', 'blackRating', 'baseMs', 'incMs', 'tcKey',
             'status', 'createdBy', 'invitee', 'moves', 'whiteMs', 'blackMs',
             'lastMoveAt', 'drawOffer', 'result', 'reason', 'winner', 'rated',
-            'deltas', 'ratingDone', 'createdAt', 'finishedAt', 'room'])
+            'deltas', 'ratingDone', 'createdAt', 'finishedAt', 'room', 'help'])
+          // Best move help: rated, and open to both players or to neither.
+          && (!('help' in d) || (d.help == true && d.rated == true
+              && white.get('helpReady', false) == true
+              && black.get('helpReady', false) == true))
           && d.createdBy == me
           && (d.white == me || d.black == me)
           && d.white != d.black
@@ -331,7 +337,10 @@ service cloud.firestore {
               && exists(/databases/$(database)/documents/users/$(opp)/friends/$(me)))
             // Game code: I join the open room the opponent made, and close
             // it with this game's id in the same transaction.
-            || (d.status == 'active' && d.invitee == null && d.rated == false
+            // Rated only if the room's owner opened it as rated.
+            || (d.status == 'active' && d.invitee == null
+              && (d.rated == false
+                || get(/databases/$(database)/documents/rooms/$(d.room)).data.get('rated', false) == true)
               && d.room is string
               && get(/databases/$(database)/documents/rooms/$(d.room)).data.uid == opp
               && get(/databases/$(database)/documents/rooms/$(d.room)).data.open == true
@@ -360,7 +369,8 @@ service cloud.firestore {
         return !keys.hasAny([
             'white', 'black', 'players', 'whiteName', 'blackName',
             'whiteRating', 'blackRating', 'baseMs', 'incMs', 'tcKey',
-            'createdBy', 'invitee', 'rated', 'deltas', 'createdAt', 'room'])
+            'createdBy', 'invitee', 'rated', 'deltas', 'createdAt', 'room',
+            'help'])
           && (o.status == 'active' ? activeUpdate(o, d, me, keys)
             : o.status == 'pending' ? pendingUpdate(o, d, me, keys)
             : o.status == 'finished' ? markRated(o, d, me, keys)

@@ -10,6 +10,7 @@ import '../../core/localization/stats_strings.dart';
 import '../../core/state/app_settings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/widgets/brutalist_icons.dart';
 import '../../core/widgets/brutalist_widgets.dart';
 import '../../core/widgets/chess_artwork.dart';
 
@@ -776,8 +777,8 @@ class _ActivePuzzleScreenState extends State<ActivePuzzleScreen> {
                             onTap: _showHint,
                             child: Column(
                               children: [
-                                Icon(
-                                  Icons.lightbulb_outline,
+                                BrutalIcon(
+                                  BrutalGlyph.bulb,
                                   size: 20,
                                   color: p.textPrimary,
                                 ),
@@ -801,8 +802,8 @@ class _ActivePuzzleScreenState extends State<ActivePuzzleScreen> {
                             onTap: _undo,
                             child: Column(
                               children: [
-                                Icon(
-                                  Icons.undo,
+                                BrutalIcon(
+                                  BrutalGlyph.undo,
                                   size: 20,
                                   color: p.textPrimary,
                                 ),
@@ -826,8 +827,8 @@ class _ActivePuzzleScreenState extends State<ActivePuzzleScreen> {
                             onTap: _reset,
                             child: Column(
                               children: [
-                                Icon(
-                                  Icons.refresh,
+                                BrutalIcon(
+                                  BrutalGlyph.reset,
                                   size: 20,
                                   color: p.textPrimary,
                                 ),

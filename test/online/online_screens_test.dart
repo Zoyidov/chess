@@ -5,11 +5,13 @@ import 'package:chess/core/state/app_settings.dart';
 import 'package:chess/core/theme/app_theme.dart';
 import 'package:chess/features/auth/auth_screens.dart';
 import 'package:chess/features/online/friends_screen.dart';
+import 'package:chess/features/online/incoming_inbox.dart';
 import 'package:chess/features/online/online_history_screen.dart';
 import 'package:chess/features/online/online_lobby_screen.dart';
 import 'package:chess/features/online/online_match_screen.dart';
 import 'package:chess/features/profile/profile_screens.dart';
 import 'package:chess/features/social/social_screens.dart';
+import 'package:chess/core/widgets/brutalist_dialogs.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -224,14 +226,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('sign-out')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('phone-sign-out-dialog')), findsOneWidget);
-    await tester.tap(
-      find
-          .descendant(
-            of: find.byKey(const ValueKey('phone-sign-out-dialog')),
-            matching: find.byType(TextButton),
-          )
-          .first,
-    );
+    await tester.tap(find.byKey(const ValueKey('dialog-cancel')));
     await tester.pumpAndSettle();
     expect(svc.isSignedIn, isTrue);
     await tester.tap(find.byKey(const ValueKey('sign-out')));
@@ -240,5 +235,79 @@ void main() {
     await tester.pumpAndSettle();
     expect(svc.isSignedIn, isFalse);
     expect(backend.phones, isEmpty);
+  });
+
+  testWidgets('leaving a running game goes back after one question', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    final MemoryOnlineBackend backend = MemoryOnlineBackend();
+    final MemoryOnlineService alice = MemoryOnlineService(
+      backend,
+      signedInAs: 'alice',
+    );
+    final MemoryOnlineService bob = MemoryOnlineService(
+      backend,
+      signedInAs: 'bob',
+    );
+    final String code = await alice.createRoom(const TimeControl(10));
+    final String id = await bob.joinRoom(code);
+    await tester.pumpWidget(
+      host(
+        alice,
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => OnlineMatchScreen(gameId: id),
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(OnlineMatchScreen), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(BrutalistDialog), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('dialog-confirm')));
+    for (int i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(find.byType(BrutalistDialog), findsNothing);
+    expect(find.byType(OnlineMatchScreen), findsNothing);
+    expect(backend.game(id)!.status, OnlineGameStatus.active);
+  });
+
+  testWidgets('requests and invites show on the main tabs', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    final MemoryOnlineBackend backend = MemoryOnlineBackend();
+    final MemoryOnlineService alice = MemoryOnlineService(
+      backend,
+      signedInAs: 'alice',
+    );
+    final MemoryOnlineService bob = MemoryOnlineService(
+      backend,
+      signedInAs: 'bob',
+    );
+    await tester.pumpWidget(host(bob, const Scaffold(body: IncomingInbox())));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextButton), findsNothing);
+    await alice.sendFriendRequest(backend.profile('bob')!);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('accept-friend-alice')));
+    await tester.pumpAndSettle();
+    expect(backend.friends['bob'], contains('alice'));
+    final String id = await alice.challenge('bob', const TimeControl(10));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('accept-$id')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(OnlineMatchScreen), findsOneWidget);
   });
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/chess/chess_ai.dart';
@@ -60,29 +61,91 @@ class BestMoveHint extends ChangeNotifier {
   }
 }
 
-/// Wraps the line under the board. A long press there asks for the best
-/// move when [enabled]; otherwise it is the plain line, with nothing that
-/// looks like a button.
-class SecretBestMoveArea extends StatelessWidget {
+/// Wraps the line under the board. Holding it for [holdFor] asks for the
+/// best move when [enabled]; otherwise it is the plain line, with nothing
+/// that looks like a button.
+class SecretBestMoveArea extends StatefulWidget {
   const SecretBestMoveArea({
     super.key,
     required this.enabled,
     required this.onAsk,
     required this.child,
+    this.holdFor = kLongPressTimeout,
   });
 
   final bool enabled;
   final VoidCallback onAsk;
   final Widget child;
 
+  /// How long the line has to be held.
+  final Duration holdFor;
+
+  @override
+  State<SecretBestMoveArea> createState() => _SecretBestMoveAreaState();
+}
+
+class _SecretBestMoveAreaState extends State<SecretBestMoveArea> {
+  /// How far the finger may drift. An ordinary long press gives up after
+  /// 18 pixels, which a finger easily drifts in a hold of several seconds.
+  double get _drift => widget.holdFor > kLongPressTimeout ? 60 : kTouchSlop;
+
+  Timer? _hold;
+  int? _pointer;
+  Offset _start = Offset.zero;
+
+  void _down(PointerDownEvent e) {
+    if (_pointer != null) return;
+    _pointer = e.pointer;
+    _start = e.position;
+    _hold = Timer(widget.holdFor, () {
+      _hold = null;
+      widget.onAsk();
+    });
+  }
+
+  void _move(PointerMoveEvent e) {
+    if (e.pointer == _pointer && (e.position - _start).distance > _drift) {
+      _cancel();
+    }
+  }
+
+  void _up(PointerEvent e) {
+    if (e.pointer != _pointer) return;
+    _cancel();
+    _pointer = null;
+  }
+
+  void _cancel() {
+    _hold?.cancel();
+    _hold = null;
+  }
+
+  @override
+  void didUpdateWidget(covariant SecretBestMoveArea old) {
+    super.didUpdateWidget(old);
+    if (!widget.enabled) {
+      _cancel();
+      _pointer = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (!enabled) return child;
-    return GestureDetector(
+    if (!widget.enabled) return widget.child;
+    return Listener(
       key: const ValueKey('secret-best-move'),
       behavior: HitTestBehavior.opaque,
-      onLongPress: onAsk,
-      child: child,
+      onPointerDown: _down,
+      onPointerMove: _move,
+      onPointerUp: _up,
+      onPointerCancel: _up,
+      child: widget.child,
     );
   }
 }

@@ -5,6 +5,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/widgets/brutalist_widgets.dart';
 import '../analytics/analytics_screens.dart';
 import '../home/home_hub_screens.dart';
+import '../online/incoming_inbox.dart';
 import '../profile/profile_screens.dart';
 import '../puzzles/puzzle_screens.dart';
 import '../social/social_screens.dart';
@@ -28,7 +29,14 @@ class MainShell extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: p.background,
-      body: IndexedStack(index: settings.mainTabIndex, children: tabs),
+      body: Column(
+        children: [
+          Expanded(
+            child: IndexedStack(index: settings.mainTabIndex, children: tabs),
+          ),
+          const IncomingInbox(padding: EdgeInsets.fromLTRB(12, 8, 12, 0)),
+        ],
+      ),
       bottomNavigationBar: BrutalistBottomNav(
         currentIndex: settings.mainTabIndex,
         onTap: settings.setMainTabIndex,

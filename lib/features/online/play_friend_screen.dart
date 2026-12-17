@@ -14,6 +14,7 @@ import '../../core/theme/app_typography.dart';
 import '../../core/widgets/brutalist_widgets.dart';
 import '../match/live_match_screens.dart';
 import 'friends_screen.dart';
+import 'incoming_inbox.dart';
 import 'online_lobby_screen.dart';
 import 'online_match_screen.dart';
 
@@ -30,9 +31,11 @@ class PlayFriendScreen extends StatefulWidget {
 class _PlayFriendScreenState extends State<PlayFriendScreen> {
   final TextEditingController _join = TextEditingController();
   TimeControl _tc = const TimeControl(10);
+  bool _rated = true;
   bool _busy = false;
   String? _code;
   String? _joinError;
+  int _joinLength = 0;
   StreamSubscription<String?>? _roomSub;
   OnlineService? _svc;
 
@@ -61,7 +64,7 @@ class _PlayFriendScreenState extends State<PlayFriendScreen> {
     final OnlineService svc = context.online;
     setState(() => _busy = true);
     try {
-      final String code = await svc.createRoom(_tc);
+      final String code = await svc.createRoom(_tc, rated: _rated);
       if (!mounted) {
         unawaited(svc.closeRoom(code));
         return;
@@ -97,6 +100,7 @@ class _PlayFriendScreenState extends State<PlayFriendScreen> {
   Future<void> _joinGame() async {
     final String code = normalizeRoomCode(_join.text);
     if (_busy) return;
+    if (code.length == kFriendCodeLength) return _addFriend(code);
     if (code.length != kRoomCodeLength) {
       setState(() => _joinError = o.noGameWithCode);
       return;
@@ -120,6 +124,35 @@ class _PlayFriendScreenState extends State<PlayFriendScreen> {
       setState(
         () => _joinError = e.code == 'not-found'
             ? o.noGameWithCode
+            : o.error(e.code),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// A friend code typed here instead of a game code: asks to be friends, so
+  /// the two can then challenge each other.
+  Future<void> _addFriend(String code) async {
+    final OnlineService svc = context.online;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _busy = true;
+      _joinError = null;
+    });
+    try {
+      final PlayerProfile? friend = await svc.findPlayerByCode(code);
+      if (friend == null) throw const OnlineException('no-player');
+      await svc.sendFriendRequest(friend);
+      if (!mounted) return;
+      _join.clear();
+      _joinLength = 0;
+      _toast(o.requestSent);
+    } on OnlineException catch (e) {
+      if (!mounted) return;
+      setState(
+        () => _joinError = e.code == 'no-player'
+            ? o.noPlayerWithCode
             : o.error(e.code),
       );
     } finally {
@@ -171,6 +204,7 @@ class _PlayFriendScreenState extends State<PlayFriendScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
                 children: [
+                  if (code == null) const IncomingInbox(),
                   ...online,
                   const SizedBox(height: 22),
                   SectionLabel(o.otherWays),
@@ -237,7 +271,31 @@ class _PlayFriendScreenState extends State<PlayFriendScreen> {
                 ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  o.rated,
+                  style: AppTypography.body(
+                    size: 13,
+                    weight: 600,
+                    color: p.heroTextPrimary,
+                  ),
+                ),
+              ),
+              Switch(
+                key: const ValueKey('room-rated'),
+                value: _rated,
+                activeThumbColor: p.heroBackground,
+                activeTrackColor: p.heroTextPrimary,
+                inactiveThumbColor: p.heroTextSecondary,
+                inactiveTrackColor: p.heroBackground,
+                onChanged: (v) => setState(() => _rated = v),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
           BrutalistButton(
             key: const ValueKey('create-room'),
             label: o.getCode,
@@ -281,8 +339,8 @@ class _PlayFriendScreenState extends State<PlayFriendScreen> {
                   inputFormatters: <TextInputFormatter>[
                     TextInputFormatter.withFunction((oldValue, newValue) {
                       final String t = normalizeRoomCode(newValue.text);
-                      final String cut = t.length > kRoomCodeLength
-                          ? t.substring(0, kRoomCodeLength)
+                      final String cut = t.length > kFriendCodeLength
+                          ? t.substring(0, kFriendCodeLength)
                           : t;
                       return TextEditingValue(
                         text: cut,
@@ -292,7 +350,11 @@ class _PlayFriendScreenState extends State<PlayFriendScreen> {
                   ],
                   onChanged: (v) {
                     if (_joinError != null) setState(() => _joinError = null);
-                    if (v.length == kRoomCodeLength) _joinGame();
+                    // Four letters typed (not deleted down to) open the game.
+                    if (v.length == kRoomCodeLength && v.length > _joinLength) {
+                      _joinGame();
+                    }
+                    _joinLength = v.length;
                   },
                   onSubmitted: (_) => _joinGame(),
                   style: AppTypography.display(
@@ -385,7 +447,7 @@ class _PlayFriendScreenState extends State<PlayFriendScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            '${o.timeControl}: ${_tc.key}',
+            '${o.timeControl}: ${_tc.key} · ${_rated ? o.rated : o.casual}',
             textAlign: TextAlign.center,
             style: AppTypography.body(size: 11, color: p.heroTextSecondary),
           ),

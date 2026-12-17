@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../localization/online_strings.dart';
 import '../state/app_settings.dart';
+import '../widgets/brutalist_dialogs.dart';
+import '../widgets/brutalist_icons.dart';
 import 'app_update.dart';
 
 /// Shows the update dialog. A required update can't be dismissed.
@@ -17,29 +19,31 @@ Future<void> showUpdateDialog(
       : required
       ? o.updateRequiredBody
       : o.updateBody(info.latestVersion);
-  return showDialog<void>(
+  return showBrutalistDialog<void>(
     context: context,
     barrierDismissible: !required,
     builder: (ctx) => PopScope(
       canPop: !required,
-      child: AlertDialog(
+      child: BrutalistDialog(
         key: const ValueKey('update-dialog'),
-        title: Text(required ? o.updateRequiredTitle : o.updateTitle),
-        content: Text(body),
+        title: required ? o.updateRequiredTitle : o.updateTitle,
+        message: body,
+        glyph: BrutalGlyph.download,
         actions: [
           if (!required)
-            TextButton(
+            DialogAction(
               key: const ValueKey('update-later'),
               onPressed: () => Navigator.of(ctx).pop(),
-              child: Text(o.later),
+              label: o.later,
             ),
-          FilledButton(
+          DialogAction(
             key: const ValueKey('update-now'),
+            primary: true,
             onPressed: () async {
               if (!required) Navigator.of(ctx).pop();
               await service.startUpdate(info);
             },
-            child: Text(o.updateNow),
+            label: o.updateNow,
           ),
         ],
       ),

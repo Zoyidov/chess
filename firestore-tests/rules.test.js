@@ -173,6 +173,36 @@ describe('profiles', () => {
   });
 });
 
+describe('best move help', () => {
+  async function challenge(extra, ready) {
+    await seedUsers('alice', 'bob');
+    await makeFriends('alice', 'bob');
+    for (const u of ready) {
+      await assertSucceeds(db(u).doc(`users/${u}`).update({ lastSeen: ts(), helpReady: true }));
+    }
+    const g = newGame({ white: 'alice', black: 'bob', createdBy: 'alice' });
+    return db('alice').doc('games/h1').set({
+      ...g, status: 'pending', invitee: 'bob', rated: true, ...extra,
+    });
+  }
+
+  test('a rated game may have it when both players can use it', async () => {
+    await assertSucceeds(challenge({ help: true }, ['alice', 'bob']));
+    // Nobody can switch it off or on later.
+    await assertSucceeds(
+      db('bob').doc('games/h1').update({ status: 'active', lastMoveAt: ts() }),
+    );
+    await assertFails(db('alice').doc('games/h1').update({ help: false }));
+  });
+
+  test('never for one player only, nor in a casual game', async () => {
+    await assertFails(challenge({ help: true }, ['alice']));
+    await assertFails(challenge({ help: true, rated: false }, ['alice', 'bob']));
+    await assertSucceeds(challenge({}, ['alice']));
+    await assertFails(db('bob').doc('users/alice').update({ helpReady: true }));
+  });
+});
+
 describe('friends', () => {
   test('request, accept, remove', async () => {
     await seedUsers('alice', 'bob');
@@ -184,6 +214,12 @@ describe('friends', () => {
     // Bob sees it through the app's query.
     await assertSucceeds(db('bob').collection('friendRequests').where('to', '==', 'bob').get());
     await assertFails(db('carol').doc('friendRequests/alice_bob').get());
+    // Looking for a request that may not exist has to be a query.
+    await assertFails(db('alice').doc('friendRequests/bob_alice').get());
+    await assertSucceeds(
+      db('alice').collection('friendRequests')
+        .where('to', '==', 'alice').where('from', '==', 'bob').limit(1).get(),
+    );
 
     const f = db('bob');
     const b = f.batch();
@@ -358,6 +394,28 @@ describe('game codes', () => {
           room: 'K7QD',
         });
         tx.update(c.doc('rooms/K7QD'), { open: false, gameId: 'r4' });
+      }),
+    );
+  });
+
+  test('a room opened as rated gives a rated game', async () => {
+    await seedUsers('alice', 'bob');
+    await assertSucceeds(db('bob').doc('rooms/K7QD').set({ ...room('bob'), rated: true }));
+    const f = db('alice');
+    await assertSucceeds(
+      f.runTransaction(async (tx) => {
+        tx.set(f.doc('games/r5'), {
+          ...newGame({ white: 'alice', black: 'bob', createdBy: 'alice', rated: true }),
+          room: 'K7QD',
+        });
+        tx.update(f.doc('rooms/K7QD'), { open: false, gameId: 'r5' });
+      }),
+    );
+    await assertFails(db('bob').doc('rooms/K7QE').set({ ...room('bob'), rated: 'yes' }));
+    await assertFails(
+      db('alice').doc('games/r6').set({
+        ...newGame({ white: 'alice', black: 'bob', createdBy: 'alice', rated: true }),
+        room: 'K7QD',
       }),
     );
   });

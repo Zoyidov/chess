@@ -510,6 +510,9 @@ class ChessBoardWidget extends StatefulWidget {
     this.lastMoveTo,
     this.checkSquare,
     this.hintSquares = const <int>{},
+    this.premoveSquares = const <int>{},
+    this.premoving = false,
+    this.fallenKing,
     this.flipped = false,
     this.showCoordinates = true,
     this.enableDrag = true,
@@ -530,6 +533,15 @@ class ChessBoardWidget extends StatefulWidget {
 
   /// Squares to emphasise, e.g. a hint or a suggested move.
   final Set<int> hintSquares;
+
+  /// From and to squares of a move set in advance (drawn in blue).
+  final Set<int> premoveSquares;
+
+  /// [legalTargets] are for a move in advance, so they are blue too.
+  final bool premoving;
+
+  /// Square of the beaten king, which falls over.
+  final int? fallenKing;
 
   /// Draws the board from black's side (a8 bottom-right).
   final bool flipped;
@@ -790,6 +802,9 @@ class _ChessBoardWidgetState extends State<ChessBoardWidget>
   Widget _buildBoard(double size) {
     final double cell = size / 8;
     final bool interactive = widget.onSquareTap != null;
+    final Color targetColor = widget.premoving
+        ? AppColors.royalBlue
+        : AppColors.emerald;
     final Set<int> hidden = <int>{
       if (_anim.isAnimating) ..._slides.map((s) => s.to),
       if (_dragFrom != null && _dragPos != null) _dragFrom!,
@@ -811,6 +826,7 @@ class _ChessBoardWidgetState extends State<ChessBoardWidget>
             lastFrom: widget.lastMoveFrom,
             lastTo: widget.lastMoveTo,
             hints: widget.hintSquares,
+            premove: widget.premoveSquares,
           ),
         ),
       ),
@@ -847,7 +863,11 @@ class _ChessBoardWidgetState extends State<ChessBoardWidget>
               scale: widget.selectedSquare == sq ? 1.1 : 1,
               duration: const Duration(milliseconds: 140),
               curve: Curves.easeOut,
-              child: _PieceView(piece: widget.board[sq]!),
+              child: sq == widget.fallenKing
+                  ? _FallingKing(piece: widget.board[sq]!)
+                  : sq == widget.checkSquare
+                  ? _ShakingKing(piece: widget.board[sq]!)
+                  : _PieceView(piece: widget.board[sq]!),
             ),
           ),
       for (final int sq in widget.legalTargets)
@@ -868,7 +888,7 @@ class _ChessBoardWidgetState extends State<ChessBoardWidget>
                         height: cell * 0.28,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: AppColors.emerald.withValues(alpha: 0.75),
+                          color: targetColor.withValues(alpha: 0.75),
                         ),
                       )
                     : Container(
@@ -876,10 +896,7 @@ class _ChessBoardWidgetState extends State<ChessBoardWidget>
                         height: cell * 0.9,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          border: Border.all(
-                            color: AppColors.emerald,
-                            width: 2.5,
-                          ),
+                          border: Border.all(color: targetColor, width: 2.5),
                         ),
                       ),
               ),
@@ -973,7 +990,8 @@ class _ChessBoardWidgetState extends State<ChessBoardWidget>
               // The parent selects on drag start; only drop onto a square it
               // offered, so a drag never acts on an unselected piece.
               if (widget.selectedSquare != from) return;
-              _dropped = widget.legalTargets.contains(to);
+              // A move in advance isn't played yet, so it still slides later.
+              _dropped = !widget.premoving && widget.legalTargets.contains(to);
               _tap(to);
             }
           : null,
@@ -987,6 +1005,69 @@ class _ChessBoardWidgetState extends State<ChessBoardWidget>
       ),
     );
   }
+}
+
+/// A king in check trembles for a moment.
+class _ShakingKing extends StatelessWidget {
+  const _ShakingKing({required this.piece});
+  final BoardPiece piece;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween<double>(begin: 0, end: 1),
+    duration: const Duration(milliseconds: 560),
+    builder: (context, t, child) => Transform.rotate(
+      angle: math.sin(t * math.pi * 7) * 0.16 * (1 - t),
+      alignment: Alignment.bottomCenter,
+      child: child,
+    ),
+    child: _PieceView(piece: piece),
+  );
+}
+
+/// The beaten king wobbles, then falls on its side and bounces.
+class _FallingKing extends StatelessWidget {
+  const _FallingKing({required this.piece});
+  final BoardPiece piece;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween<double>(begin: 0, end: 1),
+    duration: const Duration(milliseconds: 1000),
+    builder: (context, t, child) {
+      const double start = 0.32;
+      final double fall = t <= start
+          ? 0
+          : Curves.bounceOut.transform((t - start) / (1 - start));
+      final double wobble = t <= start
+          ? math.sin(t / start * math.pi * 3) * 0.12
+          : 0;
+      return LayoutBuilder(
+        builder: (context, box) => Transform.translate(
+          offset: Offset(0, box.maxHeight * 0.16 * fall),
+          child: Transform.rotate(
+            angle: wobble + fall * math.pi * 0.47,
+            child: child,
+          ),
+        ),
+      );
+    },
+    child: _PieceView(piece: piece),
+  );
+}
+
+/// A single board piece at any size, e.g. in the list of captured pieces.
+class ChessPieceIcon extends StatelessWidget {
+  const ChessPieceIcon({super.key, required this.piece, this.size = 24});
+
+  final BoardPiece piece;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: _PieceView(piece: piece),
+  );
 }
 
 class _PieceView extends StatelessWidget {
@@ -1128,6 +1209,7 @@ class _BoardMarksPainter extends CustomPainter {
     required this.lastFrom,
     required this.lastTo,
     required this.hints,
+    required this.premove,
   });
 
   final bool flipped;
@@ -1135,6 +1217,7 @@ class _BoardMarksPainter extends CustomPainter {
   final int? lastFrom;
   final int? lastTo;
   final Set<int> hints;
+  final Set<int> premove;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1159,6 +1242,9 @@ class _BoardMarksPainter extends CustomPainter {
     for (final int sq in hints) {
       mark(sq, AppColors.emerald.withValues(alpha: 0.45));
     }
+    for (final int sq in premove) {
+      mark(sq, AppColors.royalBlue.withValues(alpha: 0.55));
+    }
     if (selected != null) mark(selected!, const Color(0x6622C55E));
   }
 
@@ -1168,7 +1254,8 @@ class _BoardMarksPainter extends CustomPainter {
       old.selected != selected ||
       old.lastFrom != lastFrom ||
       old.lastTo != lastTo ||
-      !setEquals(old.hints, hints);
+      !setEquals(old.hints, hints) ||
+      !setEquals(old.premove, premove);
 }
 
 /// Compact 8x8 thumbnail chessboard used on Dashboard, Academy, Puzzles, and Settings.

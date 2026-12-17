@@ -7,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/app_runtime.dart';
+import 'core/feedback/game_feedback.dart';
 import 'core/notifications/push_notifications.dart';
 import 'core/online/firebase_online_service.dart';
 import 'core/online/online_service.dart';
@@ -26,6 +27,7 @@ import 'firebase_options.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  GameFeedback.player = AssetSoundPlayer();
   final AppSettingsController settings = AppSettingsController();
   SharedPreferences? prefs;
   try {

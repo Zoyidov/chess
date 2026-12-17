@@ -67,7 +67,12 @@ class MemoryOnlineBackend {
       games[id] == null ? null : OnlineGameData.fromMap(id, games[id]!);
 
   /// Adds a player directly (test setup).
-  PlayerProfile addPlayer(String uid, String name, {int rating = 1200}) {
+  PlayerProfile addPlayer(
+    String uid,
+    String name, {
+    int rating = 1200,
+    bool helpReady = kRatedHelp,
+  }) {
     users[uid] = <String, dynamic>{
       'displayName': name,
       'rating': rating,
@@ -77,6 +82,7 @@ class MemoryOnlineBackend {
       'draws': 0,
       'friendCode': newFriendCode(),
       'lastSeen': now(),
+      'helpReady': helpReady,
     };
     changed();
     return profile(uid)!;
@@ -491,7 +497,7 @@ class MemoryOnlineService extends OnlineService {
   }
 
   @override
-  Future<String> createRoom(TimeControl tc) async {
+  Future<String> createRoom(TimeControl tc, {bool rated = true}) async {
     final String uid = _uid;
     String code;
     do {
@@ -501,6 +507,7 @@ class MemoryOnlineService extends OnlineService {
       'uid': uid,
       'baseMs': tc.baseMs,
       'incMs': tc.incMs,
+      'rated': rated,
       'open': true,
       'gameId': null,
     };
@@ -530,7 +537,7 @@ class MemoryOnlineService extends OnlineService {
         black: b,
         tc: TimeControl.fromMs(room['baseMs'] as int, room['incMs'] as int),
         createdBy: uid,
-        rated: false,
+        rated: room['rated'] == true,
         room: normalizeRoomCode(code),
       ),
     );

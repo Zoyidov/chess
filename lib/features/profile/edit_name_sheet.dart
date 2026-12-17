@@ -8,6 +8,7 @@ import '../../core/online/online_service.dart';
 import '../../core/state/app_settings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/widgets/brutalist_dialogs.dart';
 import '../../core/widgets/chart_widgets.dart';
 import '../stats/stats_widgets.dart';
 
@@ -152,40 +153,17 @@ class _EditNameSheetState extends State<EditNameSheet> {
         padding: EdgeInsets.only(
           bottom: MediaQuery.viewInsetsOf(context).bottom,
         ),
-        child: Container(
+        child: BrutalistSheet(
           key: const ValueKey('edit-name-sheet'),
-          decoration: BoxDecoration(
-            color: p.surface,
-            border: Border(top: BorderSide(color: p.strongBorder, width: 1.5)),
-          ),
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-          child: SafeArea(
-            top: false,
+          title: o.editName,
+          closeKey: const ValueKey('close-name'),
+          canClose: !_saving,
+          onClose: () => Navigator.of(context).pop(false),
+          child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        o.editName.toUpperCase(),
-                        style: AppTypography.display(
-                          size: 22,
-                          color: p.textPrimary,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      key: const ValueKey('close-name'),
-                      onPressed: _saving
-                          ? null
-                          : () => Navigator.of(context).pop(false),
-                      icon: Icon(Icons.close, color: p.textPrimary),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
                 Text(
                   o.editNameHint,
                   style: AppTypography.body(size: 12, color: p.textSecondary),

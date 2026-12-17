@@ -59,7 +59,7 @@ void main() {
     final String id = await alice.joinRoom(code.toLowerCase());
     final g = backend.game(id)!;
     expect(g.isActive, isTrue);
-    expect(g.rated, isFalse);
+    expect(g.rated, isTrue);
     expect({g.white, g.black}, {'alice', 'bob'});
     expect(await bob.watchRoom(code).first, id);
     await expectLater(
@@ -131,6 +131,52 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(OnlineMatchScreen), findsOneWidget);
+  });
+
+  testWidgets('a friend code typed there sends a friend request', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    final MemoryOnlineBackend backend = MemoryOnlineBackend();
+    MemoryOnlineService(backend, signedInAs: 'bob');
+    final MemoryOnlineService alice = MemoryOnlineService(
+      backend,
+      signedInAs: 'alice',
+    );
+    await tester.pumpWidget(host(alice, const PlayFriendScreen()));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('join-code-field')),
+      backend.profile('bob')!.friendCode,
+    );
+    await tester.tap(find.byKey(const ValueKey('join-room')));
+    await tester.pumpAndSettle();
+    expect(backend.requests.values.single.to, 'bob');
+  });
+
+  test('a code game changes the rating unless it was opened casual', () async {
+    for (final bool rated in <bool>[true, false]) {
+      final MemoryOnlineBackend backend = MemoryOnlineBackend();
+      final MemoryOnlineService bob = MemoryOnlineService(
+        backend,
+        signedInAs: 'bob',
+      );
+      final MemoryOnlineService alice = MemoryOnlineService(
+        backend,
+        signedInAs: 'alice',
+      );
+      final String code = await bob.createRoom(
+        const TimeControl(5),
+        rated: rated,
+      );
+      final String id = await alice.joinRoom(code);
+      expect(backend.game(id)!.rated, rated);
+      await alice.resign(backend.game(id)!);
+      await alice.applyRating(backend.game(id)!);
+      await bob.applyRating(backend.game(id)!);
+      expect(backend.profile('bob')!.rating, rated ? 1216 : 1200);
+      expect(backend.profile('alice')!.rating, rated ? 1184 : 1200);
+    }
   });
 
   testWidgets('leaving the waiting screen takes the code down', (tester) async {

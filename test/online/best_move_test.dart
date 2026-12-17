@@ -11,11 +11,16 @@ import 'package:chess/features/match/match_controller.dart';
 import 'package:chess/features/online/online_match_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-Widget host(OnlineService svc, Widget child) => OnlineScope(
+Widget host(
+  OnlineService svc,
+  Widget child, [
+  AppSettingsController? settings,
+]) => OnlineScope(
   service: svc,
   child: AppSettingsScope(
-    controller: AppSettingsController(),
+    controller: settings ?? AppSettingsController(),
     child: MaterialApp(theme: AppTheme.light(), home: child),
   ),
 );
@@ -90,34 +95,149 @@ void main() {
     expect(find.byKey(const ValueKey('match-status')), findsOneWidget);
   });
 
-  for (final bool rated in <bool>[false, true]) {
-    testWidgets('online: ${rated ? 'never in rated' : 'in unrated'} games', (
-      tester,
-    ) async {
-      await tester.binding.setSurfaceSize(const Size(390, 900));
-      final MemoryOnlineBackend backend = MemoryOnlineBackend();
-      final MemoryOnlineService me = MemoryOnlineService(backend);
-      await me.signInWithPhoneNumber('912719555');
-      final MemoryOnlineService bob = MemoryOnlineService(
-        backend,
-        signedInAs: 'bob',
-      );
-      final String id = await me.challenge(
+  testWidgets('online, unrated: only the marked account', (tester) async {
+    const bool rated = false;
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    final MemoryOnlineBackend backend = MemoryOnlineBackend();
+    final MemoryOnlineService me = MemoryOnlineService(backend);
+    await me.signInWithPhoneNumber('912719555');
+    final MemoryOnlineService bob = MemoryOnlineService(
+      backend,
+      signedInAs: 'bob',
+    );
+    final String id = await me.challenge(
+      'bob',
+      const TimeControl(10, 0),
+      rated: rated,
+    );
+    await bob.acceptChallenge(backend.game(id)!);
+    if (backend.game(id)!.sideOf('bob') == PieceSide.white) {
+      await bob.sendMove(backend.game(id)!, 'e2e4');
+    }
+    await tester.pumpWidget(host(me, OnlineMatchScreen(gameId: id)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const ValueKey('online-status')), findsOneWidget);
+    expect(_secret, findsOneWidget);
+    expect(find.byKey(const ValueKey('help-note')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  for (final bool bobReady in <bool>[true, false]) {
+    testWidgets(
+      'online, rated: ${bobReady ? 'both players, after 5 seconds' : 'nobody when one has an old version'}',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 900));
+        final MemoryOnlineBackend backend = MemoryOnlineBackend()
+          ..addPlayer('bob', 'bob', helpReady: bobReady);
+        // The marked account gets nothing its opponent doesn't have.
+        final MemoryOnlineService me = MemoryOnlineService(backend);
+        await me.signInWithPhoneNumber('912719555');
+        final MemoryOnlineService bob = MemoryOnlineService(
+          backend,
+          signedInAs: 'bob',
+        );
+        final String id = await me.challenge(
+          'bob',
+          const TimeControl(10, 0),
+          rated: true,
+        );
+        await bob.acceptChallenge(backend.game(id)!);
+        final bool bobWhite =
+            backend.game(id)!.sideOf('bob') == PieceSide.white;
+        final List<MemoryOnlineService> order = bobWhite
+            ? <MemoryOnlineService>[bob, me]
+            : <MemoryOnlineService>[me, bob];
+        for (final MemoryOnlineService player in order) {
+          await tester.pumpWidget(host(player, OnlineMatchScreen(gameId: id)));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 300));
+          expect(
+            find.byKey(const ValueKey('help-note')),
+            bobReady ? findsOneWidget : findsNothing,
+          );
+          expect(_secret, bobReady ? findsOneWidget : findsNothing);
+          if (bobReady) {
+            final TestGesture g = await tester.startGesture(
+              tester.getCenter(_secret),
+            );
+            await tester.pump(const Duration(seconds: 2));
+            await g.up();
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(seconds: 2)),
+            );
+            await tester.pump();
+            expect(_hints(tester), isEmpty);
+            final TestGesture h = await tester.startGesture(
+              tester.getCenter(_secret),
+            );
+            // A finger never rests quite still for that long.
+            await tester.pump(const Duration(seconds: 2));
+            await h.moveBy(const Offset(14, 10));
+            await tester.pump(const Duration(seconds: 2));
+            await h.moveBy(const Offset(10, 8));
+            await tester.pump(const Duration(milliseconds: 1100));
+            await h.up();
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(seconds: 3)),
+            );
+            await tester.pump();
+            await tester.pump();
+            expect(_hints(tester), hasLength(2));
+          }
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump(const Duration(seconds: 6));
+          if (player == order.first) {
+            await player.sendMove(backend.game(id)!, 'e2e4');
+          }
+        }
+      },
+    );
+  }
+
+  testWidgets('each account is told about the help once, and it is kept', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final MemoryOnlineBackend backend = MemoryOnlineBackend();
+    final MemoryOnlineService alice = MemoryOnlineService(
+      backend,
+      signedInAs: 'alice',
+    );
+    final MemoryOnlineService bob = MemoryOnlineService(
+      backend,
+      signedInAs: 'bob',
+    );
+    Future<bool> told(MemoryOnlineService player) async {
+      // A fresh controller, as after restarting the app.
+      final AppSettingsController settings = AppSettingsController();
+      await settings.attachStorage(prefs);
+      final String id = await alice.challenge(
         'bob',
         const TimeControl(10, 0),
-        rated: rated,
+        rated: true,
       );
       await bob.acceptChallenge(backend.game(id)!);
-      if (backend.game(id)!.sideOf('bob') == PieceSide.white) {
-        await bob.sendMove(backend.game(id)!, 'e2e4');
-      }
-      await tester.pumpWidget(host(me, OnlineMatchScreen(gameId: id)));
-      await tester.pump();
+      await tester.pumpWidget(
+        host(player, OnlineMatchScreen(gameId: id), settings),
+      );
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.byKey(const ValueKey('online-status')), findsOneWidget);
-      expect(_secret, rated ? findsNothing : findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      final bool note = find
+          .byKey(const ValueKey('help-note'))
+          .evaluate()
+          .isNotEmpty;
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
-    });
-  }
+      return note;
+    }
+
+    expect(await told(alice), isTrue);
+    expect(await told(alice), isFalse);
+    expect(await told(bob), isTrue);
+    expect(await told(bob), isFalse);
+  });
 }

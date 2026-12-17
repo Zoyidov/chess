@@ -1,7 +1,13 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/app_runtime.dart';
 import '../../core/chess/chess_game.dart';
+import '../../core/chess/premove.dart';
+import '../../core/feedback/game_feedback.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/localization/online_strings.dart';
 import '../../core/online/online_match_controller.dart';
@@ -10,10 +16,13 @@ import '../../core/online/online_service.dart';
 import '../../core/state/app_settings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/widgets/brutalist_dialogs.dart';
+import '../../core/widgets/brutalist_icons.dart';
 import '../../core/widgets/brutalist_widgets.dart';
 import '../../core/widgets/chess_artwork.dart';
 import '../match/best_move_hint.dart';
 import '../match/live_match_screens.dart';
+import '../match/match_effects.dart';
 import 'online_lobby_screen.dart';
 
 /// A live game against another player on the server.
@@ -62,13 +71,21 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
         );
     _owns = widget.controller == null;
     c.addListener(_onChange);
+    c.clockTick.addListener(_onClock);
+    final AppSettingsController settings = context.settings;
+    _feedback = GameFeedback(
+      soundOn: () => settings.soundEffects,
+      vibrationOn: () => settings.vibration,
+    );
     AppRuntime.visibleGameId = widget.gameId;
   }
 
   @override
   void dispose() {
     AppRuntime.visibleGameId = null;
+    _helpNoteTimer?.cancel();
     c.removeListener(_onChange);
+    c.clockTick.removeListener(_onClock);
     if (_owns) c.dispose();
     _bestMove
       ..removeListener(_onHint)
@@ -76,11 +93,45 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
     super.dispose();
   }
 
+  late final GameFeedback _feedback;
+  Premove? _lastPremove;
+
+  void _onClock() {
+    if (c.isMyTurn) _feedback.onClock(c.mySide, c.timeLeft(c.mySide));
+  }
+
   OnlineStrings get o => context.strings.online;
+
+  /// Null until this game is known to offer help; then whether this account
+  /// is being told about it now, in its first such game.
+  bool? _helpNote;
+
+  void _maybeShowHelpNote() {
+    if (_helpNote != null || !c.isActive || !(c.data?.help ?? false)) return;
+    final AppSettingsController settings = context.settings;
+    _helpNote = !settings.helpNoteSeen(c.myUid);
+    if (_helpNote!) {
+      // Counts as seen only when the board was on screen for a moment.
+      _helpNoteTimer = Timer(
+        const Duration(seconds: 4),
+        () => settings.markHelpNoteSeen(c.myUid),
+      );
+    }
+  }
+
+  Timer? _helpNoteTimer;
 
   void _onChange() {
     if (!mounted) return;
     setState(() {});
+    if (c.loaded && !c.missing) {
+      _maybeShowHelpNote();
+      _feedback.onGame(c.game, result: c.result);
+      if (c.premove != _lastPremove) {
+        _lastPremove = c.premove;
+        if (_lastPremove != null) _feedback.onPremove();
+      }
+    }
     final String? err = c.error;
     if (err != null && err != _shownError) {
       _shownError = err;
@@ -96,16 +147,22 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
         // Wait for our rating update so the result shows the change.
         (!d.rated || d.ratingDoneFor(c.mySide) || c.myRatingChange != null)) {
       _resultShown = true;
-      Future<void>.delayed(const Duration(milliseconds: 1400), () {
+      final GameResult? r = c.result;
+      Future<void>.delayed(r == null ? Duration.zero : resultDelay(r), () {
         if (mounted) _openResult();
       });
     }
   }
 
+  bool _opened = false;
+
   void _openResult() {
     final OnlineGameData? d = c.data;
     final GameResult? r = c.result;
     if (d == null || r == null) return;
+    if (_opened) return;
+    _opened = true;
+    closeRoutesAbove(context);
     final AppStrings s = context.strings;
     final PieceSide opp = c.opponentSide;
     final TimeControl tc = d.timeControl;
@@ -131,34 +188,18 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
     );
   }
 
-  Future<bool> _confirm(String title, String body, String yes) async {
-    final bool? ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: Text(body),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(context.strings.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(yes),
-          ),
-        ],
-      ),
-    );
-    return ok == true;
-  }
-
   Future<void> _resign() async {
     final AppStrings s = context.strings;
-    if (c.canAbort) {
-      if (await _confirm(o.abortGame, '', o.abortGame)) c.resign();
-      return;
-    }
-    if (await _confirm(s.resign, s.resignConfirm, s.resign)) c.resign();
+    final bool abort = c.canAbort;
+    final bool yes = await confirmBrutalist(
+      context,
+      title: abort ? o.abortGame : s.resign,
+      message: abort ? null : s.resignConfirm,
+      confirmLabel: abort ? o.abortGame : s.resign,
+      glyph: BrutalGlyph.flag,
+      danger: true,
+    );
+    if (yes && mounted) unawaited(c.resign());
   }
 
   Future<void> _offerDraw() async {
@@ -170,62 +211,42 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
 
   void _showMenu() {
     final AppStrings s = context.strings;
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (ctx) {
-        Widget item(IconData icon, String label, VoidCallback onTap) =>
-            ListTile(
-              leading: Icon(icon),
-              title: Text(label),
-              onTap: () {
-                Navigator.of(ctx).pop();
-                onTap();
-              },
-            );
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              item(Icons.swap_vert, s.flipBoard, c.flipBoard),
-              if (c.isActive && !c.canAbort && !c.myDrawOfferPending)
-                item(Icons.handshake_outlined, s.offerDraw, _offerDraw),
-              if (c.isActive)
-                item(
-                  Icons.outlined_flag,
-                  c.canAbort ? o.abortGame : s.resign,
-                  _resign,
-                ),
-            ],
+    showActionSheet(
+      context,
+      title: s.gameMenu,
+      actions: [
+        SheetAction(BrutalGlyph.flip, s.flipBoard, c.flipBoard),
+        SheetAction(BrutalGlyph.moves, s.moveHistory, _showMoves),
+        if (c.isActive && !c.canAbort && !c.myDrawOfferPending)
+          SheetAction(BrutalGlyph.draw, s.offerDraw, _offerDraw),
+        if (c.isActive)
+          SheetAction(
+            BrutalGlyph.flag,
+            c.canAbort ? o.abortGame : s.resign,
+            _resign,
+            danger: true,
           ),
-        );
-      },
+      ],
     );
   }
 
-  void _showMoves() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(ctx).size.height * 0.6,
-          ),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: MoveHistoryTable(game: c.game),
-          ),
-        ),
-      ),
-    );
-  }
+  void _showMoves() => showMovesSheet(context, c.game);
 
   Future<void> _leave() async {
     if (c.isActive &&
-        !await _confirm(o.leaveGameTitle, o.leaveGameBody, o.leave)) {
+        !await confirmBrutalist(
+          context,
+          title: o.leaveGameTitle,
+          message: o.leaveGameBody,
+          confirmLabel: o.leave,
+          cancelLabel: o.stay,
+          glyph: BrutalGlyph.leave,
+        )) {
       return;
     }
-    if (mounted) Navigator.of(context).maybePop();
+    // Not maybePop: PopScope blocks that while the game runs, which would ask
+    // again and never leave.
+    if (mounted) Navigator.of(context).pop();
   }
 
   String _status(AppStrings s) {
@@ -249,6 +270,10 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
         return '${s.gameOver} · $who · ${endReasonName(s, r.reason)}';
       case OnlineGameStatus.active:
         if (c.sending) return o.sendingMove;
+        final Premove? pre = c.premove;
+        if (pre != null) {
+          return s.premoveSet(squareName(pre.from), squareName(pre.to));
+        }
         final String turn = c.turn == c.mySide ? s.yourMove : o.opponentMove;
         return c.checkSquare != null ? '${s.checkLabel} $turn' : turn;
     }
@@ -292,13 +317,15 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
     final settings = context.settings;
     final PieceSide bottom = c.bottomSide;
     final PieceSide top = bottom.opposite;
-    // Hidden from everyone but the account the server marks for it, and
-    // never in a rated game, so the ladder stays fair.
+    // Unrated: only the account the server marks for it. Rated: both players
+    // or neither, and both are told (see [OnlineGameData.help]), so the
+    // ladder stays fair.
+    final bool rated = c.data?.rated ?? true;
+    final bool help = rated && (c.data?.help ?? false);
     final bool bestMoveAllowed =
-        OnlineScope.of(context).canSeeBestMove &&
+        (rated ? help : OnlineScope.of(context).canSeeBestMove) &&
         c.isMyTurn &&
-        c.pendingPromotion == null &&
-        !(c.data?.rated ?? true);
+        c.pendingPromotion == null;
 
     Widget bar(PieceSide side) => ValueListenableBuilder<int>(
       valueListenable: c.clockTick,
@@ -310,6 +337,7 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
           initials: name.isEmpty ? '?' : name.substring(0, 1).toUpperCase(),
           clock: formatClock(c.timeLeft(side)),
           clockInverted: c.isActive && c.turn == side,
+          low: c.isActive && c.timeLeft(side) <= GameFeedback.lowTime,
           activeDot: c.isActive && c.turn == side,
         );
       },
@@ -332,8 +360,8 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
                 onBack: _leave,
                 trailing: IconButton(
                   onPressed: _showMenu,
-                  icon: const Icon(
-                    Icons.more_vert,
+                  icon: const BrutalIcon(
+                    BrutalGlyph.more,
                     color: AppColors.pureWhite,
                     size: 20,
                   ),
@@ -349,20 +377,29 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
                           children: [
                             bar(top),
                             const SizedBox(height: 10),
-                            ChessBoardWidget(
-                              key: const ValueKey('online-board'),
-                              board: c.board,
-                              boardTheme: settings.boardTheme,
-                              selectedSquare: c.selected,
-                              legalTargets: c.legalTargets,
-                              lastMoveFrom: c.lastFrom,
-                              lastMoveTo: c.lastTo,
-                              checkSquare: c.checkSquare,
-                              hintSquares: bestMoveAllowed
-                                  ? _bestMove.squaresFor(c.position.fen)
-                                  : const <int>{},
-                              flipped: c.flipped,
-                              onSquareTap: c.tapSquare,
+                            BoardStage(
+                              stamp: c.result == null
+                                  ? null
+                                  : endReasonName(s, c.result!.reason),
+                              board: ChessBoardWidget(
+                                key: const ValueKey('online-board'),
+                                board: c.board,
+                                boardTheme: settings.boardTheme,
+                                selectedSquare: c.selected,
+                                legalTargets: c.legalTargets,
+                                lastMoveFrom: c.lastFrom,
+                                lastMoveTo: c.lastTo,
+                                checkSquare: c.checkSquare,
+                                hintSquares: bestMoveAllowed
+                                    ? _bestMove.squaresFor(c.position.fen)
+                                    : const <int>{},
+                                premoveSquares:
+                                    c.premove?.squares ?? const <int>{},
+                                premoving: c.canPremove,
+                                fallenKing: fallenKingSquare(c.game, c.result),
+                                flipped: c.flipped,
+                                onSquareTap: c.tapSquare,
+                              ),
                             ),
                             const SizedBox(height: 10),
                             bar(bottom),
@@ -380,21 +417,50 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
                             else
                               SecretBestMoveArea(
                                 enabled: bestMoveAllowed,
-                                onAsk: () => _bestMove.show(c.position.fen),
-                                child: Text(
-                                  _status(s),
-                                  key: const ValueKey('online-status'),
-                                  textAlign: TextAlign.center,
-                                  style: AppTypography.body(
-                                    size: 12,
-                                    weight: 700,
-                                    letterSpacing: 0.4,
-                                    color: c.checkSquare != null && c.isActive
-                                        ? p.negative
-                                        : p.textPrimary,
+                                holdFor: rated
+                                    ? const Duration(seconds: 5)
+                                    : kLongPressTimeout,
+                                onAsk: () {
+                                  // Says the hold was long enough.
+                                  if (rated && settings.vibration) {
+                                    unawaited(HapticFeedback.mediumImpact());
+                                  }
+                                  _bestMove.show(c.position.fen);
+                                },
+                                child: Padding(
+                                  // Room for a finger to rest on.
+                                  padding: EdgeInsets.symmetric(
+                                    vertical: help ? 14 : 0,
+                                  ),
+                                  child: Text(
+                                    _status(s),
+                                    key: const ValueKey('online-status'),
+                                    textAlign: TextAlign.center,
+                                    style: AppTypography.body(
+                                      size: 12,
+                                      weight: 700,
+                                      letterSpacing: 0.4,
+                                      color: c.checkSquare != null && c.isActive
+                                          ? p.negative
+                                          : p.textPrimary,
+                                    ),
                                   ),
                                 ),
                               ),
+                            if (_helpNote == true && c.isActive) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                o.helpForBoth,
+                                key: const ValueKey('help-note'),
+                                textAlign: TextAlign.center,
+                                style: AppTypography.body(
+                                  size: 10,
+                                  color: p.textSecondary,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 10),
+                            CapturedPiecesCard(game: c.game, mySide: c.mySide),
                             if (c.data?.isOver ?? false) ...[
                               const SizedBox(height: 12),
                               if (c.result != null)
@@ -440,14 +506,15 @@ class _OnlineToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    Widget btn(IconData icon, String tip, VoidCallback? onTap, Key key) =>
+    Widget btn(BrutalGlyph icon, String tip, VoidCallback? onTap, Key key) =>
         Expanded(
           child: IconButton(
             key: key,
             tooltip: tip,
             onPressed: onTap,
-            icon: Icon(
+            icon: BrutalIcon(
               icon,
+              size: 20,
               color: onTap == null ? p.textMuted : p.textPrimary,
             ),
           ),
@@ -461,16 +528,16 @@ class _OnlineToolbar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
-          btn(Icons.menu, s.gameAnalysis, onMenu, const ValueKey('ot-menu')),
+          btn(BrutalGlyph.menu, s.gameMenu, onMenu, const ValueKey('ot-menu')),
           btn(
-            Icons.list_alt,
+            BrutalGlyph.moves,
             s.movesLabel,
             onMoves,
             const ValueKey('ot-moves'),
           ),
-          btn(Icons.swap_vert, s.flipBoard, onFlip, const ValueKey('ot-flip')),
+          btn(BrutalGlyph.flip, s.flipBoard, onFlip, const ValueKey('ot-flip')),
           btn(
-            Icons.outlined_flag,
+            BrutalGlyph.flag,
             resignLabel,
             onResign,
             const ValueKey('ot-resign'),

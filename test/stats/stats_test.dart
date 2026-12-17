@@ -246,7 +246,7 @@ void main() {
       expect(g.kind, GameKind.ai);
       expect(g.myOutcome, PlayerOutcome.win);
       expect(g.reason, GameEndReason.checkmate);
-      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(seconds: 4));
       await tester.pumpWidget(const SizedBox());
       c.dispose();
     });

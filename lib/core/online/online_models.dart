@@ -87,6 +87,7 @@ class PlayerProfile {
     this.friendCode = '',
     this.photoUrl,
     this.lastSeen,
+    this.helpReady = false,
   });
 
   factory PlayerProfile.fromMap(
@@ -104,6 +105,7 @@ class PlayerProfile {
     friendCode: (m['friendCode'] as String?) ?? '',
     photoUrl: m['photoUrl'] as String?,
     lastSeen: readDate(m['lastSeen']),
+    helpReady: m['helpReady'] == true,
   );
 
   final String uid;
@@ -118,6 +120,9 @@ class PlayerProfile {
   final String friendCode;
   final String? photoUrl;
   final DateTime? lastSeen;
+
+  /// Plays with a version that offers the best move in rated games.
+  final bool helpReady;
 
   String get initials {
     final String t = displayName.trim();
@@ -248,6 +253,7 @@ class OnlineGameData {
     this.reason,
     this.winner,
     this.rated = true,
+    this.help = false,
     this.whiteDeltas = const EloDeltas(win: 0, draw: 0, loss: 0),
     this.blackDeltas = const EloDeltas(win: 0, draw: 0, loss: 0),
     this.whiteRatingDone = false,
@@ -296,6 +302,7 @@ class OnlineGameData {
       reason: m['reason'] as String?,
       winner: m['winner'] as String?,
       rated: (m['rated'] as bool?) ?? false,
+      help: m['help'] == true,
       whiteDeltas: d('white'),
       blackDeltas: d('black'),
       whiteRatingDone: (done['white'] as bool?) ?? false,
@@ -338,6 +345,10 @@ class OnlineGameData {
   final String? reason;
   final String? winner;
   final bool rated;
+
+  /// Rated game in which both players may ask for the best move. Set when
+  /// the game is made, and only if both have a version that offers it.
+  final bool help;
   final EloDeltas whiteDeltas;
   final EloDeltas blackDeltas;
   final bool whiteRatingDone;
