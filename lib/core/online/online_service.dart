@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../chess/chess_game.dart';
+import '../chess/side_choice.dart';
 import 'online_models.dart';
 
 /// Raised for problems the player can fix, with a message key the UI
@@ -137,15 +138,22 @@ abstract class OnlineService extends ChangeNotifier {
   /// Unfollows: removes [uid] from this player's list only.
   Future<void> removeFriend(String uid);
 
-  /// Sends a game challenge to a friend. Returns the game id.
-  Future<String> challenge(String friendUid, TimeControl tc, {bool rated});
+  /// Sends a game challenge to a friend, playing the colour [side] asks
+  /// for. Returns the game id.
+  Future<String> challenge(
+    String friendUid,
+    TimeControl tc, {
+    bool rated,
+    SideChoice side,
+  });
   Future<void> acceptChallenge(OnlineGameData game);
   Future<void> declineChallenge(OnlineGameData game);
 
   // ------------------------------------------------------- game codes
 
-  /// Opens a game that a friend joins by a short code. Returns the code.
-  Future<String> createRoom(TimeControl tc, {bool rated});
+  /// Opens a game that a friend joins by a short code; the host plays the
+  /// colour [side] asks for. Returns the code.
+  Future<String> createRoom(TimeControl tc, {bool rated, SideChoice side});
 
   /// The game id once someone joins the room [code], else null.
   Stream<String?> watchRoom(String code);
@@ -266,13 +274,18 @@ class OfflineOnlineService extends OnlineService {
     String uid,
     TimeControl tc, {
     bool rated = false,
+    SideChoice side = SideChoice.random,
   }) async => _no();
   @override
   Future<void> acceptChallenge(OnlineGameData game) async => _no();
   @override
   Future<void> declineChallenge(OnlineGameData game) async => _no();
   @override
-  Future<String> createRoom(TimeControl tc, {bool rated = true}) async => _no();
+  Future<String> createRoom(
+    TimeControl tc, {
+    bool rated = true,
+    SideChoice side = SideChoice.random,
+  }) async => _no();
   @override
   Stream<String?> watchRoom(String code) => Stream<String?>.value(null);
   @override

@@ -12,6 +12,7 @@ import '../../core/state/app_settings.dart';
 import '../../core/stats/player_stats.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/widgets/side_choice_picker.dart';
 import '../../core/widgets/brutalist_dialogs.dart';
 import '../../core/widgets/brutalist_widgets.dart';
 import '../../core/widgets/chess_artwork.dart';
@@ -420,6 +421,8 @@ class AiDifficultyScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 12),
+                    const SideChoicePicker(),
+                    const SizedBox(height: 12),
                     _AiOpeningPicker(settings: settings),
                     const SizedBox(height: 12),
                     BrutalistButton(
@@ -432,6 +435,7 @@ class AiDifficultyScreen extends StatelessWidget {
                             builder: (_) => LiveMatchScreen(
                               mode: GameModeType.ai,
                               aiLevel: settings.aiDifficulty,
+                              humanSide: settings.sideChoice.resolve(),
                             ),
                           ),
                         );

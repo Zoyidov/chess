@@ -8,6 +8,7 @@ import '../../core/online/online_service.dart';
 import '../../core/state/app_settings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/widgets/side_choice_picker.dart';
 import '../../core/widgets/brutalist_dialogs.dart';
 import '../../core/widgets/brutalist_icons.dart';
 import '../../core/widgets/brutalist_widgets.dart';
@@ -120,16 +121,18 @@ class _FriendsScreenState extends State<FriendsScreen> {
   }
 
   Future<void> _challenge(FriendInfo f) async {
-    final ({TimeControl tc, bool rated})? pick = await showChallengeDialog(
-      context,
-      initial: widget.timeControl ?? const TimeControl(10),
-    );
+    final ({TimeControl tc, bool rated, SideChoice side})? pick =
+        await showChallengeDialog(
+          context,
+          initial: widget.timeControl ?? const TimeControl(10),
+        );
     if (pick == null || !mounted) return;
     try {
       final String id = await context.online.challenge(
         f.uid,
         pick.tc,
         rated: pick.rated,
+        side: pick.side,
       );
       if (!mounted) return;
       _toast(o.challengeSent);
@@ -534,14 +537,14 @@ class _TabButton extends StatelessWidget {
 }
 
 /// Asks for the clock and rated/casual before sending a challenge.
-Future<({TimeControl tc, bool rated})?> showChallengeDialog(
+Future<({TimeControl tc, bool rated, SideChoice side})?> showChallengeDialog(
   BuildContext context, {
   required TimeControl initial,
 }) {
   final OnlineStrings o = context.strings.online;
   TimeControl tc = initial;
   bool rated = true;
-  return showBrutalistDialog<({TimeControl tc, bool rated})>(
+  return showBrutalistDialog<({TimeControl tc, bool rated, SideChoice side})>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setLocal) {
@@ -559,7 +562,8 @@ Future<({TimeControl tc, bool rated})?> showChallengeDialog(
               key: const ValueKey('send-challenge'),
               label: o.challenge,
               primary: true,
-              onPressed: () => Navigator.of(ctx).pop((tc: tc, rated: rated)),
+              onPressed: () => Navigator.of(ctx)
+                  .pop((tc: tc, rated: rated, side: ctx.settings.sideChoice)),
             ),
           ],
           child: Column(
@@ -632,6 +636,8 @@ Future<({TimeControl tc, bool rated})?> showChallengeDialog(
                   ),
                 ],
               ),
+              const SizedBox(height: 10),
+              const SideChoicePicker(),
             ],
           ),
         );

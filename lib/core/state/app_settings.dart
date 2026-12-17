@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+export '../chess/side_choice.dart';
+
+import '../chess/side_choice.dart';
 import '../localization/app_strings.dart';
 import '../online/online_models.dart';
 import '../theme/app_colors.dart';
@@ -92,6 +95,8 @@ class AppSettingsController extends ChangeNotifier {
   ThemeMode _themeMode = ThemeMode.light;
   BoardThemeType _boardTheme = BoardThemeType.classic;
   PieceSetType _pieceSet = PieceSetType.classic;
+  double _pieceScale = 1.0;
+  SideChoice _sideChoice = SideChoice.white;
   ExperienceLevel _experienceLevel = ExperienceLevel.intermediate;
   GameModeType _gameMode = GameModeType.online;
   AiDifficultyLevel _aiDifficulty = AiDifficultyLevel.grandmaster;
@@ -120,6 +125,14 @@ class AppSettingsController extends ChangeNotifier {
   bool get isDarkMode => _themeMode == ThemeMode.dark;
   BoardThemeType get boardTheme => _boardTheme;
   PieceSetType get pieceSet => _pieceSet;
+
+  /// Size of the pieces on the board, from [minPieceScale] to [maxPieceScale].
+  double get pieceScale => _pieceScale;
+  static const double minPieceScale = 0.8;
+  static const double maxPieceScale = 1.2;
+
+  /// The colour asked for before a game against the AI or a friend.
+  SideChoice get sideChoice => _sideChoice;
   ExperienceLevel get experienceLevel => _experienceLevel;
   GameModeType get gameMode => _gameMode;
   AiDifficultyLevel get aiDifficulty => _aiDifficulty;
@@ -175,6 +188,21 @@ class AppSettingsController extends ChangeNotifier {
   void setPieceSet(PieceSetType set) {
     if (_pieceSet == set) return;
     _pieceSet = set;
+    notifyListeners();
+  }
+
+  void setPieceScale(double scale) {
+    final double v = double.parse(
+      scale.clamp(minPieceScale, maxPieceScale).toStringAsFixed(2),
+    );
+    if (_pieceScale == v) return;
+    _pieceScale = v;
+    notifyListeners();
+  }
+
+  void setSideChoice(SideChoice choice) {
+    if (_sideChoice == choice) return;
+    _sideChoice = choice;
     notifyListeners();
   }
 
@@ -330,6 +358,11 @@ class AppSettingsController extends ChangeNotifier {
     _themeMode = _enum(ThemeMode.values, m['themeMode'], _themeMode);
     _boardTheme = _enum(BoardThemeType.values, m['boardTheme'], _boardTheme);
     _pieceSet = _enum(PieceSetType.values, m['pieceSet'], _pieceSet);
+    final Object? scale = m['pieceScale'];
+    if (scale is num) {
+      _pieceScale = scale.toDouble().clamp(minPieceScale, maxPieceScale);
+    }
+    _sideChoice = _enum(SideChoice.values, m['sideChoice'], _sideChoice);
     _experienceLevel = _enum(
       ExperienceLevel.values,
       m['experience'],
@@ -384,6 +417,8 @@ class AppSettingsController extends ChangeNotifier {
         'themeMode': _themeMode.name,
         'boardTheme': _boardTheme.name,
         'pieceSet': _pieceSet.name,
+        'pieceScale': _pieceScale,
+        'sideChoice': _sideChoice.name,
         'experience': _experienceLevel.name,
         'aiDifficulty': _aiDifficulty.name,
         'sound': _soundEffects,

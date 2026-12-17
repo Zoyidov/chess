@@ -86,6 +86,8 @@ void main() {
 
     await tester.pumpWidget(host(bob, const PlayFriendScreen()));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('create-room')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('create-room')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -121,6 +123,8 @@ void main() {
       find.byKey(const ValueKey('join-code-field')),
       'ZZZ',
     );
+    await tester.ensureVisible(find.byKey(const ValueKey('join-room')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('join-room')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('join-error')), findsOneWidget);
@@ -147,6 +151,8 @@ void main() {
       find.byKey(const ValueKey('join-code-field')),
       backend.profile('bob')!.friendCode,
     );
+    await tester.ensureVisible(find.byKey(const ValueKey('join-room')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('join-room')));
     await tester.pumpAndSettle();
     expect(backend.friends['alice']!.keys, <String>['bob']);
@@ -186,6 +192,8 @@ void main() {
       signedInAs: 'bob',
     );
     await tester.pumpWidget(host(bob, const PlayFriendScreen()));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('create-room')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('create-room')));
     await tester.pump();
@@ -264,6 +272,8 @@ void main() {
             ),
           ),
         );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.byKey(const ValueKey('create-room')));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('create-room')));
         await tester.pump();

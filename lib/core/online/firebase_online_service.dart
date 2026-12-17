@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import '../chess/chess_game.dart';
+import '../chess/side_choice.dart';
 import 'online_game_logic.dart';
 import 'online_models.dart';
 import 'device_id.dart';
@@ -1157,11 +1158,12 @@ class FirebaseOnlineService extends OnlineService {
     String friendUid,
     TimeControl tc, {
     bool rated = false,
+    SideChoice side = SideChoice.random,
   }) => _guard(() async {
     final String uid = _uid;
     final PlayerProfile me = await _requireProfile(uid);
     final PlayerProfile friend = await _requireProfile(friendUid);
-    final (PlayerProfile w, PlayerProfile b) = assignColors(me, friend);
+    final (PlayerProfile w, PlayerProfile b) = colorsFor(me, friend, side);
     final DocumentReference<Map<String, dynamic>> ref = _games.doc();
     await ref.set(
       _fs(
@@ -1195,6 +1197,7 @@ class FirebaseOnlineService extends OnlineService {
   Future<String> createRoom(
     TimeControl tc, {
     bool rated = true,
+    SideChoice side = SideChoice.random,
   }) => _guard(() async {
     final String uid = _uid;
     final PlayerProfile me = await _requireProfile(uid);
@@ -1219,6 +1222,7 @@ class FirebaseOnlineService extends OnlineService {
             'baseMs': tc.baseMs,
             'incMs': tc.incMs,
             'rated': rated,
+            'hostSide': side.name,
             'open': true,
             'gameId': null,
             'createdAt': FieldValue.serverTimestamp(),
@@ -1256,7 +1260,13 @@ class FirebaseOnlineService extends OnlineService {
       if (d['uid'] != host || d['open'] != true || d['gameId'] != null) {
         throw const OnlineException('room-closed');
       }
-      final (PlayerProfile w, PlayerProfile b) = assignColors(me, other);
+      // The host chose a colour when opening the room; rooms from older
+      // versions have none and stay random.
+      final (PlayerProfile w, PlayerProfile b) = colorsFor(
+        other,
+        me,
+        SideChoice.parse(d['hostSide']),
+      );
       tx.set(
         game,
         _fs(

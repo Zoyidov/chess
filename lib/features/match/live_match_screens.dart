@@ -17,6 +17,7 @@ import '../../core/stats/game_history.dart';
 import '../../core/stats/game_record.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/widgets/appearance_pickers.dart';
 import '../../core/widgets/brutalist_dialogs.dart';
 import '../../core/widgets/brutalist_icons.dart';
 import '../../core/widgets/brutalist_widgets.dart';
@@ -104,7 +105,12 @@ class LiveMatchScreen extends StatefulWidget {
     this.opening,
     this.controller,
     this.moveQuality,
+    this.humanSide,
   });
+
+  /// The colour the player takes against the AI; defaults to the choice in
+  /// settings, drawn anew for a random one.
+  final PieceSide? humanSide;
 
   /// Defaults to the mode and AI level chosen in settings.
   final GameModeType? mode;
@@ -155,6 +161,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
       _controller = MatchController(
         mode: mode,
         aiLevel: widget.aiLevel ?? settings.aiDifficulty,
+        humanSide: mode == GameModeType.ai
+            ? widget.humanSide ?? settings.sideChoice.resolve()
+            : PieceSide.white,
         opening: mode == GameModeType.ai
             ? widget.opening ?? openingById(settings.aiOpening)
             : null,
@@ -355,6 +364,12 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
         SheetAction(BrutalGlyph.newGame, s.newGame, c.newGame),
         SheetAction(BrutalGlyph.flip, s.flipBoard, c.flipBoard),
         SheetAction(BrutalGlyph.analysis, s.gameAnalysis, _openAnalysis),
+        SheetAction(
+          BrutalGlyph.board,
+          s.boardLook,
+          () => showAppearanceSheet(context),
+          key: const ValueKey('menu-board-look'),
+        ),
         if (!c.isOver) ...[
           SheetAction(BrutalGlyph.draw, s.offerDraw, _offerDraw),
           SheetAction(BrutalGlyph.flag, s.resign, _confirmResign, danger: true),

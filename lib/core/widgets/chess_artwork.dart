@@ -675,37 +675,58 @@ class _ChessBoardWidgetState extends State<ChessBoardWidget>
     final p = context.palette;
     return LayoutBuilder(
       builder: (context, constraints) {
-        // The board takes the whole width it is given. Coordinates sit in
-        // the corners of the edge squares, so no margin is lost to them.
-        double side = constraints.maxWidth;
-        if (constraints.maxHeight.isFinite) {
-          side = math.min(side, constraints.maxHeight);
-        } else {
+        final double width = constraints.maxWidth;
+        double height = constraints.maxHeight;
+        if (!height.isFinite) {
           // In a scrolling page a tablet's width would push the clocks and
           // buttons off screen, so the board also fits the screen's height.
           final double screen = MediaQuery.sizeOf(context).height;
-          if (screen > 0) side = math.min(side, screen * 0.66);
+          height = screen > 0 ? screen * 0.66 : width;
         }
-        side = math.max(0, side);
+        // Rank numbers sit in a strip left of the board and file letters in
+        // a strip under it, so they never cover a piece.
+        final double gutter = widget.showCoordinates
+            ? (math.min(width, height) * 0.04).clamp(14.0, 22.0)
+            : 0;
+        final double side = math.max(
+          0,
+          math.min(width - gutter, height - gutter),
+        );
+        final Widget board = Container(
+          key: const ValueKey('board-surface'),
+          width: side,
+          height: side,
+          decoration: BoxDecoration(
+            border: Border.all(color: p.strongBorder, width: 1.5),
+            boxShadow: const <BoxShadow>[
+              BoxShadow(
+                color: Color(0x33000000),
+                blurRadius: 14,
+                offset: Offset(0, 6),
+              ),
+            ],
+          ),
+          child: LayoutBuilder(
+            builder: (context, inner) => _buildBoard(inner.maxWidth),
+          ),
+        );
         return Align(
           alignment: Alignment.topCenter,
           heightFactor: 1,
-          child: Container(
-            key: const ValueKey('board-surface'),
-            width: side,
-            height: side,
-            decoration: BoxDecoration(
-              border: Border.all(color: p.strongBorder, width: 1.5),
-              boxShadow: const <BoxShadow>[
-                BoxShadow(
-                  color: Color(0x33000000),
-                  blurRadius: 14,
-                  offset: Offset(0, 6),
-                ),
+          child: SizedBox(
+            width: side + gutter,
+            height: side + gutter,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(left: gutter, top: 0, child: board),
+                if (widget.showCoordinates)
+                  _coordinates(
+                    side: side,
+                    gutter: gutter,
+                    color: p.textSecondary,
+                  ),
               ],
-            ),
-            child: LayoutBuilder(
-              builder: (context, inner) => _buildBoard(inner.maxWidth),
             ),
           ),
         );
@@ -713,36 +734,27 @@ class _ChessBoardWidgetState extends State<ChessBoardWidget>
     );
   }
 
-  /// File letters and rank numbers in the corners of the edge squares, as
-  /// ordinary text in the app's own font.
-  Widget _coordinates(double cell) {
-    final (Color light, Color dark) = widget.boardTheme.colors;
-    final Color onLight = _CoordinateColors.labelOn(light, dark);
-    final Color onDark = _CoordinateColors.labelOn(dark, light);
-    final double font = (cell * 0.28).clamp(10.0, 18.0);
-    final double pad = math.max(2, cell * 0.06);
+  /// Rank numbers left of the board and file letters under it, centred on
+  /// their row or column, in the app's own font.
+  Widget _coordinates({
+    required double side,
+    required double gutter,
+    required Color color,
+  }) {
+    // The board's 1.5 border is outside its squares.
+    const double border = 1.5;
+    final double cell = (side - border * 2) / 8;
+    final double font = (gutter * 0.62).clamp(10.0, 14.0);
     const List<String> files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    final TextStyle style = AppTypography.body(
+      size: font,
+      weight: 700,
+      color: color,
+    ).copyWith(height: 1);
 
-    Widget label(String text, Color color) {
-      final bool darkText = color.computeLuminance() < 0.4;
-      return Text(
-        text,
-        textScaler: TextScaler.noScaling,
-        style: AppTypography.body(size: font, weight: 700, color: color)
-            .copyWith(
-              height: 1,
-              shadows: <Shadow>[
-                // A thin halo keeps the label readable over a piece's edge.
-                Shadow(
-                  color: darkText
-                      ? const Color(0xB3FFFFFF)
-                      : const Color(0xB3000000),
-                  blurRadius: 2,
-                ),
-              ],
-            ),
-      );
-    }
+    Widget label(String text) => Center(
+      child: Text(text, textScaler: TextScaler.noScaling, style: style),
+    );
 
     return Positioned.fill(
       child: IgnorePointer(
@@ -751,23 +763,19 @@ class _ChessBoardWidgetState extends State<ChessBoardWidget>
           children: [
             for (int row = 0; row < 8; row++)
               Positioned(
-                left: pad,
-                top: row * cell + pad,
-                // The left column: row 0 is a light square at the top.
-                child: label(
-                  '${widget.flipped ? row + 1 : 8 - row}',
-                  row.isEven ? onLight : onDark,
-                ),
+                left: 0,
+                width: gutter,
+                top: border + row * cell,
+                height: cell,
+                child: label('${widget.flipped ? row + 1 : 8 - row}'),
               ),
             for (int col = 0; col < 8; col++)
               Positioned(
-                right: (7 - col) * cell + pad,
-                bottom: pad,
-                // The bottom row (row 7): its light squares are odd columns.
-                child: label(
-                  files[widget.flipped ? 7 - col : col],
-                  (7 + col).isEven ? onLight : onDark,
-                ),
+                left: gutter + border + col * cell,
+                width: cell,
+                top: side,
+                height: gutter,
+                child: label(files[widget.flipped ? 7 - col : col]),
               ),
           ],
         ),
@@ -913,7 +921,6 @@ class _ChessBoardWidgetState extends State<ChessBoardWidget>
           },
         ),
       // Above the pieces, so a piece on an edge square can't hide them.
-      if (widget.showCoordinates) _coordinates(cell),
       if (widget.lastMoveQuality != null &&
           widget.lastMoveTo != null &&
           !_anim.isAnimating)
@@ -1075,37 +1082,45 @@ class ChessPieceIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox.square(
     dimension: size,
-    child: _PieceView(piece: piece, pieceSet: pieceSet),
+    child: _PieceView(piece: piece, pieceSet: pieceSet, scale: 1),
   );
 }
 
 class _PieceView extends StatelessWidget {
-  const _PieceView({required this.piece, this.pieceSet});
+  const _PieceView({required this.piece, this.pieceSet, this.scale});
   final BoardPiece piece;
   final PieceSetType? pieceSet;
 
+  /// Size of the piece within its square; null follows the settings.
+  final double? scale;
+
   @override
   Widget build(BuildContext context) {
-    final String? folder =
-        (pieceSet ?? AppSettingsScope.maybeOf(context)?.pieceSet)?.folder;
+    final AppSettingsController? settings = AppSettingsScope.maybeOf(context);
+    final String? folder = (pieceSet ?? settings?.pieceSet)?.folder;
+    final double size = scale ?? settings?.pieceScale ?? 1;
+    final Widget art = folder == null
+        ? CustomPaint(
+            size: Size.infinite,
+            painter: _Board2DPiecePainter(type: piece.type, side: piece.side),
+          )
+        : SizedBox.expand(
+            child: Image.asset(
+              pieceAsset(folder, piece.type, piece.side),
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.medium,
+              gaplessPlayback: true,
+            ),
+          );
     return RepaintBoundary(
       child: Padding(
         padding: const EdgeInsets.all(0.5),
-        child: folder == null
-            ? CustomPaint(
-                size: Size.infinite,
-                painter: _Board2DPiecePainter(
-                  type: piece.type,
-                  side: piece.side,
-                ),
-              )
-            : SizedBox.expand(
-                child: Image.asset(
-                  pieceAsset(folder, piece.type, piece.side),
-                  fit: BoxFit.contain,
-                  filterQuality: FilterQuality.medium,
-                  gaplessPlayback: true,
-                ),
+        child: size == 1
+            ? art
+            : Transform.scale(
+                key: const ValueKey('piece-scaled'),
+                scale: size,
+                child: art,
               ),
       ),
     );
@@ -1123,36 +1138,6 @@ String pieceAsset(String folder, ChessPieceType type, PieceSide side) {
     ChessPieceType.pawn => 'P',
   };
   return 'assets/pieces/$folder/${side == PieceSide.white ? 'w' : 'b'}$letter.png';
-}
-
-/// The colours of the board's coordinate labels.
-///
-/// Each label takes the other square colour when that reads well, and black
-/// or white otherwise, so it stays readable on every board theme.
-class _CoordinateColors {
-  static double _contrast(Color a, Color b) {
-    final double la = a.computeLuminance();
-    final double lb = b.computeLuminance();
-    return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
-  }
-
-  /// The colour of a label written on [square], the other square being [other].
-  static Color labelOn(Color square, Color other) {
-    if (_contrast(square, other) >= 3) return other;
-    const Color black = Color(0xFF1A1A1A);
-    const Color white = Color(0xFFFFFFFF);
-    return _contrast(square, black) >= _contrast(square, white) ? black : white;
-  }
-}
-
-/// The label colours the board uses, for tests.
-@visibleForTesting
-(Color onLight, Color onDark) coordinateColors(BoardThemeType theme) {
-  final (Color light, Color dark) = theme.colors;
-  return (
-    _CoordinateColors.labelOn(light, dark),
-    _CoordinateColors.labelOn(dark, light),
-  );
 }
 
 /// Static wooden or polished surface of the board. It never changes during a

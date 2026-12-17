@@ -254,8 +254,9 @@ service cloud.firestore {
           && code.matches('^[A-HJ-NP-Z2-9]{4}$')
           && d.keys().hasOnly([
             'uid', 'name', 'tcKey', 'baseMs', 'incMs', 'open', 'gameId',
-            'createdAt', 'rated'])
+            'createdAt', 'rated', 'hostSide'])
           && d.get('rated', false) is bool
+          && d.get('hostSide', 'random') in ['white', 'black', 'random']
           && d.uid == request.auth.uid
           && nameOk(d.name)
           && d.tcKey is string
