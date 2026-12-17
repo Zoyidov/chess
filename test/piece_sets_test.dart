@@ -91,6 +91,52 @@ void main() {
     expect(find.byKey(const ValueKey('board-ranks')), findsOneWidget);
   });
 
+  testWidgets('the board shows its file letters and rank numbers', (
+    tester,
+  ) async {
+    final AppSettingsController settings = AppSettingsController();
+    Future<void> show({required bool flipped}) => tester.pumpWidget(
+      host(
+        settings,
+        Scaffold(
+          body: ChessBoardWidget(
+            board: defaultStartingBoard(),
+            flipped: flipped,
+          ),
+        ),
+      ),
+    );
+    await show(flipped: false);
+    final Finder labels = find.byKey(const ValueKey('board-ranks'));
+    for (final String t in <String>[
+      'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', //
+      '1', '2', '3', '4', '5', '6', '7', '8',
+    ]) {
+      expect(
+        find.descendant(of: labels, matching: find.text(t)),
+        findsOneWidget,
+        reason: t,
+      );
+    }
+    final Rect board = tester.getRect(
+      find.byKey(const ValueKey('board-surface')),
+    );
+    // "a" sits in the bottom-left square and "8" in the top-left one.
+    final Rect a = tester.getRect(find.text('a'));
+    final Rect eight = tester.getRect(find.text('8'));
+    final double cell = (board.width - 3) / 8;
+    expect(a.right, lessThan(board.left + cell + 2));
+    expect(a.bottom, greaterThan(board.bottom - cell));
+    expect(eight.top, lessThan(board.top + cell));
+    // Flipped, "h" and "1" take those corners.
+    await show(flipped: true);
+    expect(
+      tester.getRect(find.text('h')).right,
+      lessThan(board.left + cell + 2),
+    );
+    expect(tester.getRect(find.text('1')).top, lessThan(board.top + cell));
+  });
+
   test('the piece set is saved with the other settings', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final SharedPreferences prefs = await SharedPreferences.getInstance();

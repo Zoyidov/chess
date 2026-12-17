@@ -8,6 +8,7 @@ import '../chess/move_quality.dart';
 import '../chess/piece.dart';
 import '../state/app_settings.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_typography.dart';
 
 export '../chess/piece.dart';
 
@@ -712,6 +713,68 @@ class _ChessBoardWidgetState extends State<ChessBoardWidget>
     );
   }
 
+  /// File letters and rank numbers in the corners of the edge squares, as
+  /// ordinary text in the app's own font.
+  Widget _coordinates(double cell) {
+    final (Color light, Color dark) = widget.boardTheme.colors;
+    final Color onLight = _CoordinateColors.labelOn(light, dark);
+    final Color onDark = _CoordinateColors.labelOn(dark, light);
+    final double font = (cell * 0.28).clamp(10.0, 18.0);
+    final double pad = math.max(2, cell * 0.06);
+    const List<String> files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+
+    Widget label(String text, Color color) {
+      final bool darkText = color.computeLuminance() < 0.4;
+      return Text(
+        text,
+        textScaler: TextScaler.noScaling,
+        style: AppTypography.body(size: font, weight: 700, color: color)
+            .copyWith(
+              height: 1,
+              shadows: <Shadow>[
+                // A thin halo keeps the label readable over a piece's edge.
+                Shadow(
+                  color: darkText
+                      ? const Color(0xB3FFFFFF)
+                      : const Color(0xB3000000),
+                  blurRadius: 2,
+                ),
+              ],
+            ),
+      );
+    }
+
+    return Positioned.fill(
+      child: IgnorePointer(
+        key: const ValueKey('board-ranks'),
+        child: Stack(
+          children: [
+            for (int row = 0; row < 8; row++)
+              Positioned(
+                left: pad,
+                top: row * cell + pad,
+                // The left column: row 0 is a light square at the top.
+                child: label(
+                  '${widget.flipped ? row + 1 : 8 - row}',
+                  row.isEven ? onLight : onDark,
+                ),
+              ),
+            for (int col = 0; col < 8; col++)
+              Positioned(
+                right: (7 - col) * cell + pad,
+                bottom: pad,
+                // The bottom row (row 7): its light squares are odd columns.
+                child: label(
+                  files[widget.flipped ? 7 - col : col],
+                  (7 + col).isEven ? onLight : onDark,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildBoard(double size) {
     final double cell = size / 8;
     final bool interactive = widget.onSquareTap != null;
@@ -850,19 +913,7 @@ class _ChessBoardWidgetState extends State<ChessBoardWidget>
           },
         ),
       // Above the pieces, so a piece on an edge square can't hide them.
-      if (widget.showCoordinates)
-        IgnorePointer(
-          child: RepaintBoundary(
-            child: CustomPaint(
-              key: const ValueKey('board-ranks'),
-              size: Size.square(size),
-              painter: _CoordinatesPainter(
-                theme: widget.boardTheme,
-                flipped: widget.flipped,
-              ),
-            ),
-          ),
-        ),
+      if (widget.showCoordinates) _coordinates(cell),
       if (widget.lastMoveQuality != null &&
           widget.lastMoveTo != null &&
           !_anim.isAnimating)
@@ -1074,16 +1125,11 @@ String pieceAsset(String folder, ChessPieceType type, PieceSide side) {
   return 'assets/pieces/$folder/${side == PieceSide.white ? 'w' : 'b'}$letter.png';
 }
 
-/// File letters and rank numbers drawn in the corners of the edge squares.
+/// The colours of the board's coordinate labels.
 ///
 /// Each label takes the other square colour when that reads well, and black
 /// or white otherwise, so it stays readable on every board theme.
-class _CoordinatesPainter extends CustomPainter {
-  _CoordinatesPainter({required this.theme, required this.flipped});
-
-  final BoardThemeType theme;
-  final bool flipped;
-
+class _CoordinateColors {
   static double _contrast(Color a, Color b) {
     final double la = a.computeLuminance();
     final double lb = b.computeLuminance();
@@ -1097,77 +1143,15 @@ class _CoordinatesPainter extends CustomPainter {
     const Color white = Color(0xFFFFFFFF);
     return _contrast(square, black) >= _contrast(square, white) ? black : white;
   }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final double cell = size.width / 8;
-    if (cell <= 0) return;
-    final (Color light, Color dark) = theme.colors;
-    final Color onLight = labelOn(light, dark);
-    final Color onDark = labelOn(dark, light);
-    final double font = (cell * 0.22).clamp(8.0, 15.0);
-    const List<String> files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
-
-    void label(String text, Color color, Offset at, {bool alignEnd = false}) {
-      final bool darkText = color.computeLuminance() < 0.4;
-      final TextPainter tp = TextPainter(
-        text: TextSpan(
-          text: text,
-          style: TextStyle(
-            fontSize: font,
-            fontWeight: FontWeight.w800,
-            color: color,
-            height: 1,
-            // A thin halo keeps the label readable over a piece's edge.
-            shadows: <Shadow>[
-              Shadow(
-                color: darkText
-                    ? const Color(0x99FFFFFF)
-                    : const Color(0x99000000),
-                blurRadius: 2,
-              ),
-            ],
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      tp.paint(canvas, alignEnd ? at - Offset(tp.width, tp.height) : at);
-    }
-
-    final double pad = math.max(2, cell * 0.06);
-    for (int row = 0; row < 8; row++) {
-      // The left column: row 0 is a light square at the top-left corner.
-      final bool lightSquare = row.isEven;
-      label(
-        '${flipped ? row + 1 : 8 - row}',
-        lightSquare ? onLight : onDark,
-        Offset(pad, row * cell + pad),
-      );
-    }
-    for (int col = 0; col < 8; col++) {
-      // The bottom row (row 7): its light squares are the odd columns.
-      final bool lightSquare = (7 + col).isEven;
-      label(
-        files[flipped ? 7 - col : col],
-        lightSquare ? onLight : onDark,
-        Offset((col + 1) * cell - pad, size.height - pad),
-        alignEnd: true,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _CoordinatesPainter oldDelegate) =>
-      oldDelegate.theme != theme || oldDelegate.flipped != flipped;
 }
 
-/// The label colours [_CoordinatesPainter] uses, for tests.
+/// The label colours the board uses, for tests.
 @visibleForTesting
 (Color onLight, Color onDark) coordinateColors(BoardThemeType theme) {
   final (Color light, Color dark) = theme.colors;
   return (
-    _CoordinatesPainter.labelOn(light, dark),
-    _CoordinatesPainter.labelOn(dark, light),
+    _CoordinateColors.labelOn(light, dark),
+    _CoordinateColors.labelOn(dark, light),
   );
 }
 
