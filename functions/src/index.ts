@@ -26,6 +26,7 @@ import {
   pushesForGameUpdate,
   pushesForNewGame,
   pushForFriendAccepted,
+  pushForFollow,
   pushForFriendRequest,
 } from "./messages";
 
@@ -135,5 +136,18 @@ export const onFriendRequestClosed = onDocumentDeleted(
     if (!r) return;
     const friends = await db.doc(`users/${r.from}/friends/${r.to}`).get();
     if (friends.exists) await send([pushForFriendAccepted(r)]);
+  },
+);
+
+/** A follow is written by the follower with follow: true; tell the player they follow. */
+export const onFollow = onDocumentCreated(
+  "users/{uid}/friends/{fid}",
+  async (e) => {
+    const d = e.data?.data() as { follow?: boolean } | undefined;
+    if (!d || d.follow !== true) return;
+    const { uid, fid } = e.params;
+    const me = await db.doc(`users/${uid}`).get();
+    const name = (me.get("displayName") as string | undefined) ?? "";
+    await send([pushForFollow(fid, name)]);
   },
 );

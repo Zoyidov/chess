@@ -450,20 +450,31 @@ class OnlineStrings {
   String get codeCopied =>
       _p(uz: 'Kod nusxalandi', ru: 'Код скопирован', en: 'Code copied');
   String get shareCodeHint => _p(
-    uz: 'Do‘stingiz shu kodni kiritsa, sizga do‘stlik so‘rovi keladi.',
-    ru: 'Друг вводит этот код, и вам приходит заявка в друзья.',
-    en: 'A friend types this code to send you a friend request.',
+    uz: 'Do‘stingiz shu kodni yoki ismingizni yozib, sizni kuzatishi mumkin.',
+    ru: 'Друг может подписаться на вас по этому коду или по вашему имени.',
+    en: 'A friend can follow you with this code or your name.',
   );
   String get addFriend =>
       _p(uz: 'DO‘ST QO‘SHISH', ru: 'ДОБАВИТЬ ДРУГА', en: 'ADD FRIEND');
   String get friendCodeLabel =>
-      _p(uz: 'DO‘ST KODI', ru: 'КОД ДРУГА', en: 'FRIEND CODE');
-  String get send => _p(uz: 'YUBORISH', ru: 'ОТПРАВИТЬ', en: 'SEND');
-  String get requestSent => _p(
-    uz: 'Do‘stlik so‘rovi yuborildi',
-    ru: 'Заявка отправлена',
-    en: 'Friend request sent',
+      _p(uz: 'ISM YOKI KOD', ru: 'ИМЯ ИЛИ КОД', en: 'NAME OR CODE');
+  String get findPlayerHint =>
+      _p(uz: 'Ism yoki ABC123', ru: 'Имя или ABC123', en: 'Name or ABC123');
+  String get search => _p(uz: 'QIDIRISH', ru: 'НАЙТИ', en: 'SEARCH');
+  String get follow => _p(uz: 'KUZATISH', ru: 'ПОДПИСАТЬСЯ', en: 'FOLLOW');
+  String get following =>
+      _p(uz: 'KUZATILMOQDA', ru: 'ВЫ ПОДПИСАНЫ', en: 'FOLLOWING');
+  String nowFollowing(String name) => _p(
+    uz: '$name kuzatilmoqda. Endi uni o‘yinga chaqira olasiz.',
+    ru: 'Вы подписались на $name. Теперь можно вызвать на партию.',
+    en: 'You follow $name now. You can challenge them to a game.',
   );
+  String get noPlayerFound => _p(
+    uz: 'Bunday ism yoki kodli o‘yinchi topilmadi.',
+    ru: 'Игрок с таким именем или кодом не найден.',
+    en: 'No player has this name or code.',
+  );
+  String get send => _p(uz: 'YUBORISH', ru: 'ОТПРАВИТЬ', en: 'SEND');
   String get noPlayerWithCode => _p(
     uz: 'Bu kod bilan o‘yinchi topilmadi.',
     ru: 'Игрок с таким кодом не найден.',
@@ -476,17 +487,14 @@ class OnlineStrings {
   );
   String get requests => _p(uz: 'SO‘ROVLAR', ru: 'ЗАЯВКИ', en: 'REQUESTS');
   String get noFriends => _p(
-    uz: 'Hali do‘stlar yo‘q. Kodingizni ulashing yoki do‘st kodini kiriting.',
-    ru: 'Друзей пока нет. Поделитесь кодом или введите код друга.',
-    en: 'No friends yet. Share your code or enter a friend’s code.',
+    uz: 'Hali hech kimni kuzatmayapsiz. Do‘stingizning ismi yoki kodini yozing.',
+    ru: 'Вы ещё ни на кого не подписаны. Введите имя или код друга.',
+    en: 'You don’t follow anyone yet. Type a friend’s name or code.',
   );
   String get online => _p(uz: 'onlayn', ru: 'в сети', en: 'online');
   String get offline => _p(uz: 'oflayn', ru: 'не в сети', en: 'offline');
-  String get removeFriend => _p(
-    uz: 'Do‘stlikdan chiqarish',
-    ru: 'Удалить из друзей',
-    en: 'Remove friend',
-  );
+  String get removeFriend =>
+      _p(uz: 'Kuzatishni bekor qilish', ru: 'Отписаться', en: 'Unfollow');
   String get challenge => _p(uz: 'Chaqirish', ru: 'Вызвать', en: 'Challenge');
   String get challengeSent =>
       _p(uz: 'Chaqiruv yuborildi', ru: 'Вызов отправлен', en: 'Challenge sent');

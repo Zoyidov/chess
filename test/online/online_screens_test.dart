@@ -235,7 +235,48 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('add-friend')));
     await tester.pumpAndSettle();
-    expect(backend.requests.length, 1);
+    expect(find.byKey(const ValueKey('found-bob')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('follow-bob')));
+    await tester.pumpAndSettle();
+    expect(backend.friends['alice']!.keys, <String>['bob']);
+    expect(backend.follows.single, (from: 'alice', to: 'bob'));
+    expect(backend.requests, isEmpty);
+    expect(find.byKey(const ValueKey('challenge-bob')), findsOneWidget);
+  });
+
+  testWidgets('friends screen finds a player by name and follows them', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    final MemoryOnlineBackend backend = MemoryOnlineBackend();
+    final MemoryOnlineService alice = MemoryOnlineService(
+      backend,
+      signedInAs: 'alice',
+    );
+    await MemoryOnlineService(backend)
+        .signUpWithPhone('Botir', '901234567', 'secret1');
+    final String botir = backend.usernames['botir']!;
+    await tester.pumpWidget(host(alice, const FriendsScreen()));
+    await tester.pumpAndSettle();
+    final Finder field = find.descendant(
+      of: find.byKey(const ValueKey('friend-code-field')),
+      matching: find.byType(TextField),
+    );
+
+    await tester.enterText(field, 'nobody here');
+    await tester.tap(find.byKey(const ValueKey('add-friend')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('found-$botir')), findsNothing);
+
+    await tester.enterText(field, '  BOTIR ');
+    await tester.tap(find.byKey(const ValueKey('add-friend')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('follow-$botir')));
+    await tester.pumpAndSettle();
+    expect(backend.friends['alice']!.keys, <String>[botir]);
+    // Botir is told, but doesn't follow Alice back by himself.
+    expect(backend.follows.single.to, botir);
+    expect(backend.friends[botir], isNull);
   });
 
   testWidgets('profile, leaderboard and settings show the real account', (

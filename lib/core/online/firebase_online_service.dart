@@ -986,6 +986,30 @@ class FirebaseOnlineService extends OnlineService {
   });
 
   @override
+  Future<PlayerProfile?> findPlayer(String query) => _guard(() async {
+    final PlayerProfile? byCode = await findPlayerByCode(query);
+    if (byCode != null) return byCode;
+    final String? key = usernameKey(query);
+    if (key == null) return null;
+    final DocumentSnapshot<Map<String, dynamic>> s = await _nameRef(key).get();
+    final String? uid = s.data()?['uid'] as String?;
+    return uid == null ? null : getProfile(uid);
+  });
+
+  @override
+  Future<void> follow(PlayerProfile to) => _guard(() async {
+    final String uid = _uid;
+    if (to.uid == uid) throw const OnlineException('self');
+    await _users.doc(uid).collection('friends').doc(to.uid).set(
+      <String, dynamic>{
+        'name': to.displayName,
+        'since': FieldValue.serverTimestamp(),
+        'follow': true,
+      },
+    );
+  });
+
+  @override
   Future<PlayerProfile?> getProfile(String uid) => _guard(() async {
     final DocumentSnapshot<Map<String, dynamic>> s = await _users
         .doc(uid)
@@ -1047,10 +1071,7 @@ class FirebaseOnlineService extends OnlineService {
   @override
   Future<void> removeFriend(String friendUid) => _guard(() async {
     final String uid = _uid;
-    final WriteBatch b = _db.batch();
-    b.delete(_users.doc(uid).collection('friends').doc(friendUid));
-    b.delete(_users.doc(friendUid).collection('friends').doc(uid));
-    await b.commit();
+    await _users.doc(uid).collection('friends').doc(friendUid).delete();
   });
 
   @override

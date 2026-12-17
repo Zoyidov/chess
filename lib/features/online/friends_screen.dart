@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/localization/online_strings.dart';
-import '../../core/online/online_game_logic.dart';
 import '../../core/online/online_models.dart';
 import '../../core/online/online_service.dart';
 import '../../core/state/app_settings.dart';
@@ -42,24 +41,43 @@ class _FriendsScreenState extends State<FriendsScreen> {
   void _toast(String text) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
-  Future<void> _add() async {
+  /// The player the search found, waiting for a tap on Follow.
+  PlayerProfile? _found;
+
+  Future<void> _search() async {
     final OnlineService svc = context.online;
-    final String code = normalizeFriendCode(_code.text);
-    if (code.length != 6 || _busy) {
-      _toast(o.noPlayerWithCode);
-      return;
-    }
-    setState(() => _busy = true);
+    final String query = _code.text.trim();
+    if (query.isEmpty || _busy) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _busy = true;
+      _found = null;
+    });
     try {
-      final PlayerProfile? p = await svc.findPlayerByCode(code);
+      final PlayerProfile? p = await svc.findPlayer(query);
       if (!mounted) return;
       if (p == null) {
-        _toast(o.noPlayerWithCode);
+        _toast(o.noPlayerFound);
+      } else if (p.uid == svc.profile?.uid) {
+        _toast(o.error('self'));
       } else {
-        await svc.sendFriendRequest(p);
-        _code.clear();
-        if (mounted) _toast(o.requestSent);
+        setState(() => _found = p);
       }
+    } on OnlineException catch (e) {
+      if (mounted) _toast(o.error(e.code));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _follow(PlayerProfile p) async {
+    setState(() => _busy = true);
+    try {
+      await context.online.follow(p);
+      if (!mounted) return;
+      _code.clear();
+      setState(() => _found = null);
+      _toast(o.nowFollowing(p.displayName));
     } on OnlineException catch (e) {
       if (mounted) _toast(o.error(e.code));
     } finally {
@@ -182,7 +200,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                 child: BrutalistTextField(
                   key: const ValueKey('friend-code-field'),
                   label: o.friendCodeLabel,
-                  hint: 'ABC123',
+                  hint: o.findPlayerHint,
                   controller: _code,
                 ),
               ),
@@ -191,13 +209,30 @@ class _FriendsScreenState extends State<FriendsScreen> {
                 width: 116,
                 child: BrutalistButton(
                   key: const ValueKey('add-friend'),
-                  label: o.send,
+                  label: o.search,
                   showArrow: false,
-                  onPressed: _busy ? null : _add,
+                  onPressed: _busy ? null : _search,
                 ),
               ),
             ],
           ),
+          if (_found != null) ...[
+            const SizedBox(height: 10),
+            StreamBuilder<List<FriendInfo>>(
+              stream: svc.watchFriends(),
+              builder: (context, snap) {
+                final PlayerProfile found = _found!;
+                final bool following = (snap.data ?? const <FriendInfo>[]).any(
+                  (FriendInfo f) => f.uid == found.uid,
+                );
+                return _FoundPlayer(
+                  player: found,
+                  following: following,
+                  onFollow: _busy || following ? null : () => _follow(found),
+                );
+              },
+            ),
+          ],
           const SizedBox(height: 18),
           StreamBuilder<List<FriendRequest>>(
             stream: svc.watchFriendRequests(),
@@ -441,4 +476,66 @@ Future<({TimeControl tc, bool rated})?> showChallengeDialog(
       },
     ),
   );
+}
+
+class _FoundPlayer extends StatelessWidget {
+  const _FoundPlayer({
+    required this.player,
+    required this.following,
+    required this.onFollow,
+  });
+
+  final PlayerProfile player;
+  final bool following;
+  final VoidCallback? onFollow;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final o = context.strings.online;
+    final String name = player.displayName;
+    return BrutalistCard(
+      key: ValueKey('found-${player.uid}'),
+      padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+      child: Row(
+        children: [
+          PlayerAvatar(
+            initials: name.isEmpty ? '?' : name[0].toUpperCase(),
+            size: 34,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.body(
+                    size: 13,
+                    weight: 700,
+                    color: p.textPrimary,
+                  ),
+                ),
+                Text(
+                  '${player.rating}',
+                  style: AppTypography.body(size: 11, color: p.textSecondary),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(
+            width: 128,
+            child: BrutalistButton(
+              key: ValueKey('follow-${player.uid}'),
+              label: following ? o.following : o.follow,
+              showArrow: false,
+              onPressed: onFollow,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

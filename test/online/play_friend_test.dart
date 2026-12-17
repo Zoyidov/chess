@@ -133,7 +133,7 @@ void main() {
     expect(find.byType(OnlineMatchScreen), findsOneWidget);
   });
 
-  testWidgets('a friend code typed there sends a friend request', (
+  testWidgets('a friend code typed there follows that player', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(390, 900));
@@ -151,7 +151,8 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('join-room')));
     await tester.pumpAndSettle();
-    expect(backend.requests.values.single.to, 'bob');
+    expect(backend.friends['alice']!.keys, <String>['bob']);
+    expect(backend.requests, isEmpty);
   });
 
   test('a code game changes the rating unless it was opened casual', () async {

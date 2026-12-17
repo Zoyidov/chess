@@ -112,9 +112,18 @@ abstract class OnlineService extends ChangeNotifier {
   /// Requests other players sent to this player.
   Stream<List<FriendRequest>> watchFriendRequests();
   Future<PlayerProfile?> findPlayerByCode(String code);
+
+  /// Finds a player by their friend code or their exact name (case ignored).
+  Future<PlayerProfile?> findPlayer(String query);
   Future<PlayerProfile?> getProfile(String uid);
+
+  /// Adds [to] to this player's friends at once, with no request to accept,
+  /// and tells them. Either side of a follow can then challenge the other.
+  Future<void> follow(PlayerProfile to);
   Future<void> sendFriendRequest(PlayerProfile to);
   Future<void> answerFriendRequest(FriendRequest request, bool accept);
+
+  /// Unfollows: removes [uid] from this player's list only.
   Future<void> removeFriend(String uid);
 
   /// Sends a game challenge to a friend. Returns the game id.
@@ -220,6 +229,10 @@ class OfflineOnlineService extends OnlineService {
   Stream<List<FriendRequest>> watchFriendRequests() => Stream.value(const []);
   @override
   Future<PlayerProfile?> findPlayerByCode(String code) async => null;
+  @override
+  Future<PlayerProfile?> findPlayer(String query) async => null;
+  @override
+  Future<void> follow(PlayerProfile to) async => _no();
   @override
   Future<PlayerProfile?> getProfile(String uid) async => null;
   @override

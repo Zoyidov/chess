@@ -131,8 +131,8 @@ class _PlayFriendScreenState extends State<PlayFriendScreen> {
     }
   }
 
-  /// A friend code typed here instead of a game code: asks to be friends, so
-  /// the two can then challenge each other.
+  /// A friend code typed here instead of a game code: follows that player,
+  /// so the two can then challenge each other.
   Future<void> _addFriend(String code) async {
     final OnlineService svc = context.online;
     FocusScope.of(context).unfocus();
@@ -143,11 +143,11 @@ class _PlayFriendScreenState extends State<PlayFriendScreen> {
     try {
       final PlayerProfile? friend = await svc.findPlayerByCode(code);
       if (friend == null) throw const OnlineException('no-player');
-      await svc.sendFriendRequest(friend);
+      await svc.follow(friend);
       if (!mounted) return;
       _join.clear();
       _joinLength = 0;
-      _toast(o.requestSent);
+      _toast(o.nowFollowing(friend.displayName));
     } on OnlineException catch (e) {
       if (!mounted) return;
       setState(

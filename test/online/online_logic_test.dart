@@ -7,6 +7,7 @@ import 'package:chess/core/online/memory_online_service.dart';
 import 'package:chess/core/online/online_game_logic.dart';
 import 'package:chess/core/online/online_match_controller.dart';
 import 'package:chess/core/online/online_models.dart';
+import 'package:chess/core/online/online_service.dart';
 import 'package:chess/core/state/app_settings.dart';
 import 'package:chess/core/update/app_update.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -334,6 +335,35 @@ void main() {
       await bob.acceptChallenge(bobsGames.single);
       expect(backend.game(id)!.status, OnlineGameStatus.active);
     });
+
+    test(
+      'follow: one tap, either side can challenge, unfollow is one-sided',
+      () async {
+        expect((await alice.findPlayer('BOB'))?.uid, 'bob');
+        expect(
+          (await alice.findPlayer(backend.profile('bob')!.friendCode))?.uid,
+          'bob',
+        );
+        expect(await alice.findPlayer('nobody'), isNull);
+        await expectLater(
+          alice.follow(backend.profile('alice')!),
+          throwsA(isA<OnlineException>()),
+        );
+
+        await alice.follow(backend.profile('bob')!);
+        expect((await alice.watchFriends().first).single.uid, 'bob');
+        expect(await bob.watchFriends().first, isEmpty);
+        expect(await bob.watchFriendRequests().first, isEmpty);
+
+        final String id = await bob.challenge('alice', const TimeControl(5));
+        expect(backend.game(id)!.invitee, 'alice');
+
+        await bob.follow(backend.profile('alice')!);
+        await alice.removeFriend('bob');
+        expect(await alice.watchFriends().first, isEmpty);
+        expect((await bob.watchFriends().first).single.uid, 'alice');
+      },
+    );
 
     test('a game result replays the same position', () {
       final OnlineGameData g = OnlineGameData.fromMap('x', <String, dynamic>{
