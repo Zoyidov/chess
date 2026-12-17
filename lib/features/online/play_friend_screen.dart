@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/localization/online_strings.dart';
+import '../../core/online/deep_links.dart';
 import '../../core/online/online_game_logic.dart';
 import '../../core/online/online_models.dart';
 import '../../core/online/online_service.dart';
@@ -12,6 +13,7 @@ import '../../core/state/app_settings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/brutalist_widgets.dart';
+import '../../core/widgets/brutalist_dialogs.dart';
 import '../match/live_match_screens.dart';
 import 'friends_screen.dart';
 import 'incoming_inbox.dart';
@@ -22,7 +24,10 @@ import 'online_match_screen.dart';
 /// join a friend's game by code, call someone from the friends list, or
 /// play on one phone.
 class PlayFriendScreen extends StatefulWidget {
-  const PlayFriendScreen({super.key});
+  const PlayFriendScreen({super.key, this.joinCode});
+
+  /// A game or friend code from a link: it is filled in and used at once.
+  final String? joinCode;
 
   @override
   State<PlayFriendScreen> createState() => _PlayFriendScreenState();
@@ -40,6 +45,19 @@ class _PlayFriendScreenState extends State<PlayFriendScreen> {
   OnlineService? _svc;
 
   OnlineStrings get o => context.strings.online;
+
+  @override
+  void initState() {
+    super.initState();
+    final String? code = widget.joinCode;
+    if (code != null) {
+      _join.text = code;
+      _joinLength = code.length;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && context.online.isSignedIn) unawaited(_joinGame());
+      });
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -165,16 +183,14 @@ class _PlayFriendScreenState extends State<PlayFriendScreen> {
     if (mounted) _toast(o.codeCopied);
   }
 
+  /// Sends a link that opens the app on this game; without Telegram the
+  /// link and code are copied instead.
   Future<void> _share(String code) async {
-    final Uri uri = Uri.https('t.me', '/share/url', <String, String>{
-      'url': ' ',
-      'text': o.shareCodeText(code),
-    });
-    final bool opened = await launchUrl(
-      uri,
-      mode: LaunchMode.externalApplication,
-    ).catchError((_) => false);
-    if (!opened) await _copy(code);
+    final String link = DeepLinks.game(code);
+    final bool opened = await shareLink(link, o.shareCodeText(code));
+    if (opened || !mounted) return;
+    await Clipboard.setData(ClipboardData(text: o.shareGameLink(code, link)));
+    if (mounted) _toast(o.linkCopied);
   }
 
   @override
@@ -630,49 +646,128 @@ class _FriendsCardState extends State<_FriendsCard> {
                   ],
                 );
               }
-              return Column(
-                children: [
-                  for (final FriendInfo f in friends)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.person_outline,
-                            size: 18,
-                            color: p.textPrimary,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              f.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTypography.body(
-                                size: 13,
-                                weight: 600,
-                                color: p.textPrimary,
-                              ),
-                            ),
-                          ),
-                          SizedBox(
-                            width: 118,
-                            child: BrutalistButton(
-                              key: ValueKey('call-friend-${f.uid}'),
-                              label: o.challenge,
-                              showArrow: false,
-                              height: 36,
-                              onPressed: _sending == null
-                                  ? () => _challenge(f)
-                                  : null,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
+              return BrutalistButton(
+                key: const ValueKey('choose-friend'),
+                label: '${o.chooseFriend} · ${o.friendsCount(friends.length)}',
+                showArrow: true,
+                height: 46,
+                onPressed: _sending == null ? () => _pick(friends) : null,
               );
             },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pick(List<FriendInfo> friends) async {
+    final FriendInfo? f = await showBrutalistSheet<FriendInfo>(
+      context: context,
+      builder: (_) => FriendPickerSheet(friends: friends),
+    );
+    if (f != null && mounted) await _challenge(f);
+  }
+}
+
+/// Bottom sheet with every friend and a search box; it closes with the
+/// friend the player picked.
+class FriendPickerSheet extends StatefulWidget {
+  const FriendPickerSheet({super.key, required this.friends});
+
+  final List<FriendInfo> friends;
+
+  @override
+  State<FriendPickerSheet> createState() => _FriendPickerSheetState();
+}
+
+class _FriendPickerSheetState extends State<FriendPickerSheet> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final OnlineStrings o = context.strings.online;
+    final String q = _query.trim().toLowerCase();
+    final List<FriendInfo> shown = q.isEmpty
+        ? widget.friends
+        : widget.friends
+              .where((f) => f.name.toLowerCase().contains(q))
+              .toList();
+    return BrutalistSheet(
+      key: const ValueKey('friend-picker'),
+      title: o.chooseFriend,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.friends.length > 5) ...[
+            TextField(
+              key: const ValueKey('friend-search'),
+              onChanged: (v) => setState(() => _query = v),
+              style: AppTypography.body(size: 13, color: p.textPrimary),
+              decoration: InputDecoration(
+                hintText: o.searchFriends,
+                prefixIcon: Icon(
+                  Icons.search,
+                  size: 18,
+                  color: p.textSecondary,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          if (shown.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Text(
+                o.noFriendMatches,
+                key: const ValueKey('no-friend-matches'),
+                textAlign: TextAlign.center,
+                style: AppTypography.body(size: 12, color: p.textSecondary),
+              ),
+            ),
+          Flexible(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final FriendInfo f in shown)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.person_outline,
+                          size: 18,
+                          color: p.textPrimary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            f.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.body(
+                              size: 13,
+                              weight: 600,
+                              color: p.textPrimary,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 118,
+                          child: BrutalistButton(
+                            key: ValueKey('call-friend-${f.uid}'),
+                            label: o.challenge,
+                            showArrow: false,
+                            height: 36,
+                            onPressed: () => Navigator.of(context).pop(f),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
       ),
@@ -756,4 +851,17 @@ class _WayRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Opens Telegram's share page with [link] and [text]; false when nothing
+/// could open it.
+Future<bool> shareLink(String link, String text) {
+  final Uri uri = Uri.https('t.me', '/share/url', <String, String>{
+    'url': link,
+    'text': text,
+  });
+  return launchUrl(
+    uri,
+    mode: LaunchMode.externalApplication,
+  ).catchError((_) => false);
 }

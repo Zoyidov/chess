@@ -370,10 +370,14 @@ class BrutalistButton extends StatelessWidget {
     this.trailingIcon,
     this.leadingWidget,
     this.height = 48,
+    this.loading = false,
   });
 
   final String label;
   final VoidCallback? onPressed;
+
+  /// Shows a spinner in place of the arrow and ignores taps.
+  final bool loading;
   final bool outlined;
   final bool invertedOnDark;
   final bool showArrow;
@@ -397,7 +401,7 @@ class BrutalistButton extends StatelessWidget {
     return Material(
       color: fill,
       child: InkWell(
-        onTap: onPressed,
+        onTap: loading ? null : onPressed,
         child: Container(
           height: height,
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -428,7 +432,12 @@ class BrutalistButton extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              if (trailingIcon != null)
+              if (loading)
+                SizedBox.square(
+                  dimension: 17,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: fg),
+                )
+              else if (trailingIcon != null)
                 Icon(trailingIcon, size: 18, color: fg)
               else if (showArrow)
                 Icon(Icons.arrow_forward, size: 17, color: fg),

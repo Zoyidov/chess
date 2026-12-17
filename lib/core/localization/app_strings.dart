@@ -48,6 +48,7 @@ class AppStrings {
       _pick(uz: 'Kunduzgi rejim', ru: 'Светлая тема', en: 'Light Mode');
   String get viewAll => _pick(uz: 'BARCHASI', ru: 'ВСЕ', en: 'VIEW ALL');
   String get viewMore => _pick(uz: 'Ko‘proq', ru: 'Ещё', en: 'View More');
+  String get viewLess => _pick(uz: 'Kamroq', ru: 'Свернуть', en: 'View Less');
   String get skip =>
       _pick(uz: 'O‘TKAZIB YUBORISH', ru: 'ПРОПУСТИТЬ', en: 'SKIP');
   String get next => _pick(uz: 'KEYINGI', ru: 'ДАЛЕЕ', en: 'NEXT');

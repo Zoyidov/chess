@@ -20,20 +20,42 @@ class AccountWatcher extends StatefulWidget {
 
   final Widget child;
 
-  /// Invites older than this stay in the lobby only.
-  static const Duration fresh = Duration(minutes: 10);
+  /// Invites older than this stay in the lobby only. Same as the lobby's
+  /// incoming list, so an invite that is listed there also pops up.
+  static const Duration fresh = Duration(hours: 1);
 
   @override
   State<AccountWatcher> createState() => _AccountWatcherState();
 }
 
-class _AccountWatcherState extends State<AccountWatcher> {
+class _AccountWatcherState extends State<AccountWatcher>
+    with WidgetsBindingObserver {
   OnlineService? _svc;
   String? _uid;
   StreamSubscription<List<OnlineGameData>>? _games;
   bool _showingElsewhere = false;
   bool _showingInvite = false;
   final List<OnlineGameData> _queue = <OnlineGameData>[];
+
+  /// The player's games as last seen, to look again when the app comes back.
+  List<OnlineGameData> _latest = const [];
+
+  /// Invites closed without an answer: they come back the next time the
+  /// app is opened, not while the player is still using it.
+  final Set<String> _dismissed = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    _dismissed.clear();
+    _onGames(_latest);
+  }
 
   @override
   void didChangeDependencies() {
@@ -49,6 +71,7 @@ class _AccountWatcherState extends State<AccountWatcher> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _svc?.removeListener(_onService);
     _games?.cancel();
     super.dispose();
@@ -62,6 +85,8 @@ class _AccountWatcherState extends State<AccountWatcher> {
       _games?.cancel();
       _games = null;
       _queue.clear();
+      _latest = const [];
+      _dismissed.clear();
       if (uid != null) {
         _games = svc.watchMyGames().listen(
           _onGames,
@@ -78,10 +103,11 @@ class _AccountWatcherState extends State<AccountWatcher> {
   void _onGames(List<OnlineGameData> games) {
     final String? uid = _uid;
     if (uid == null) return;
+    _latest = games;
     final DateTime oldest = _svc!.serverNow().subtract(AccountWatcher.fresh);
     for (final OnlineGameData g in games) {
-      if (g.status != OnlineGameStatus.pending || g.invitee != uid) continue;
-      if (!(g.createdAt?.isAfter(oldest) ?? true)) continue;
+      if (!_waitsForMe(g, uid, oldest)) continue;
+      if (_dismissed.contains(g.id)) continue;
       if (!AppRuntime.seenInvites.add(g.id)) continue;
       _queue.add(g);
     }
@@ -126,15 +152,36 @@ class _AccountWatcherState extends State<AccountWatcher> {
     );
   }
 
+  bool _waitsForMe(OnlineGameData g, String uid, DateTime oldest) =>
+      g.status == OnlineGameStatus.pending &&
+      g.invitee == uid &&
+      (g.createdAt?.isAfter(oldest) ?? true);
+
   Future<void> _next() async {
     if (_showingInvite || _showingElsewhere || !mounted) return;
     final String? uid = _uid;
     if (_queue.isEmpty || uid == null) return;
+    final BuildContext? ctx = AppRuntime.navigatorKey.currentContext;
+    if (ctx == null || !ctx.mounted) {
+      // The app is still starting: try again once the screens are up.
+      Future<void>.delayed(const Duration(milliseconds: 500), _next);
+      return;
+    }
     final OnlineGameData g = _queue.removeAt(0);
     // Already on that game's screen, which has its own buttons.
     if (AppRuntime.visibleGameId == g.id) return _next();
-    final BuildContext? ctx = AppRuntime.navigatorKey.currentContext;
-    if (ctx == null || !ctx.mounted) return;
+    // Answered, cancelled or taken on another screen meanwhile.
+    final OnlineGameData now = _latest.firstWhere(
+      (x) => x.id == g.id,
+      orElse: () => g,
+    );
+    if (!_waitsForMe(
+      now,
+      uid,
+      _svc!.serverNow().subtract(AccountWatcher.fresh),
+    )) {
+      return _next();
+    }
     _showingInvite = true;
     final OnlineStrings o = ctx.strings.online;
     final String from = g.nameOf(g.sideOf(g.opponentOf(uid))!);
@@ -162,6 +209,10 @@ class _AccountWatcherState extends State<AccountWatcher> {
     );
     _showingInvite = false;
     final OnlineService svc = _svc!;
+    if (accept == null) {
+      AppRuntime.seenInvites.remove(g.id);
+      _dismissed.add(g.id);
+    }
     if (accept != null) {
       try {
         if (accept) {

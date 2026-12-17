@@ -134,6 +134,11 @@ void main() {
     );
     await tester.pumpWidget(app(alice, const PlayFriendScreen()));
     await tester.pumpAndSettle();
+    // The card no longer lists every friend: the list is in a sheet.
+    expect(find.byKey(const ValueKey('call-friend-bob')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('choose-friend')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('friend-picker')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('call-friend-bob')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('send-challenge')));

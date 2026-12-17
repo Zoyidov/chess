@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/localization/online_strings.dart';
+import '../../core/online/deep_links.dart';
 import '../../core/online/online_models.dart';
 import '../../core/online/online_service.dart';
 import '../../core/state/app_settings.dart';
@@ -14,13 +15,21 @@ import '../../core/widgets/chart_widgets.dart';
 import 'incoming_inbox.dart';
 import 'online_lobby_screen.dart';
 import 'online_match_screen.dart';
+import 'play_friend_screen.dart';
 
 /// Friend code, friend requests, the friends list and challenges.
 class FriendsScreen extends StatefulWidget {
-  const FriendsScreen({super.key, this.timeControl});
+  const FriendsScreen({
+    super.key,
+    this.timeControl,
+    this.showFollowers = false,
+  });
 
   /// Clock used for challenges; the player can change it per challenge.
   final TimeControl? timeControl;
+
+  /// Opens on the list of people who follow the player.
+  final bool showFollowers;
 
   @override
   State<FriendsScreen> createState() => _FriendsScreenState();
@@ -29,6 +38,7 @@ class FriendsScreen extends StatefulWidget {
 class _FriendsScreenState extends State<FriendsScreen> {
   final TextEditingController _code = TextEditingController();
   bool _busy = false;
+  late bool _followersTab = widget.showFollowers;
 
   @override
   void dispose() {
@@ -78,6 +88,30 @@ class _FriendsScreenState extends State<FriendsScreen> {
       _code.clear();
       setState(() => _found = null);
       _toast(o.nowFollowing(p.displayName));
+    } on OnlineException catch (e) {
+      if (mounted) _toast(o.error(e.code));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Sends a link that opens the app and follows this player.
+  Future<void> _shareMe(PlayerProfile me) async {
+    final String link = DeepLinks.player(me.friendCode);
+    final String text = o.shareProfileLink(me.displayName, link);
+    if (await shareLink(link, text) || !mounted) return;
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) _toast(o.linkCopied);
+  }
+
+  Future<void> _followBack(FriendInfo f) async {
+    final OnlineService svc = context.online;
+    setState(() => _busy = true);
+    try {
+      final PlayerProfile? pr = await svc.getProfile(f.uid);
+      if (pr == null) throw const OnlineException('not-found');
+      await svc.follow(pr);
+      if (mounted) _toast(o.nowFollowing(pr.displayName));
     } on OnlineException catch (e) {
       if (mounted) _toast(o.error(e.code));
     } finally {
@@ -187,6 +221,12 @@ class _FriendsScreenState extends State<FriendsScreen> {
                         },
                   icon: Icon(Icons.copy, color: p.invertedText),
                 ),
+                IconButton(
+                  key: const ValueKey('share-my-link'),
+                  tooltip: o.shareMyLink,
+                  onPressed: me == null ? null : () => _shareMe(me),
+                  icon: Icon(Icons.send, color: p.invertedText),
+                ),
               ],
             ),
           ),
@@ -251,27 +291,87 @@ class _FriendsScreenState extends State<FriendsScreen> {
               );
             },
           ),
-          SectionLabel(o.friends),
-          const SizedBox(height: 8),
           StreamBuilder<List<FriendInfo>>(
             stream: svc.watchFriends(),
-            builder: (context, snap) {
-              final List<FriendInfo> friends = snap.data ?? const [];
-              if (friends.isEmpty) {
-                return Text(
-                  o.noFriends,
-                  style: AppTypography.body(size: 12, color: p.textSecondary),
-                );
-              }
-              return Column(
-                children: [
-                  for (final FriendInfo f in friends)
-                    _FriendTile(
-                      friend: f,
-                      onChallenge: () => _challenge(f),
-                      onRemove: () => _remove(f),
-                    ),
-                ],
+            builder: (context, fSnap) {
+              final List<FriendInfo> friends = fSnap.data ?? const [];
+              return StreamBuilder<List<FriendInfo>>(
+                stream: svc.watchFollowers(),
+                builder: (context, rSnap) {
+                  final List<FriendInfo> followers = rSnap.data ?? const [];
+                  final Set<String> iFollow = {
+                    for (final FriendInfo f in friends) f.uid,
+                  };
+                  final Set<String> followMe = {
+                    for (final FriendInfo f in followers) f.uid,
+                  };
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _TabButton(
+                              key: const ValueKey('tab-following'),
+                              label: '${o.followingTab} ${friends.length}',
+                              selected: !_followersTab,
+                              onTap: () =>
+                                  setState(() => _followersTab = false),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _TabButton(
+                              key: const ValueKey('tab-followers'),
+                              label: '${o.followers} ${followers.length}',
+                              selected: _followersTab,
+                              onTap: () => setState(() => _followersTab = true),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      if (!_followersTab && friends.isEmpty)
+                        Text(
+                          o.noFriends,
+                          style: AppTypography.body(
+                            size: 12,
+                            color: p.textSecondary,
+                          ),
+                        ),
+                      if (_followersTab && followers.isEmpty)
+                        Text(
+                          o.noFollowers,
+                          key: const ValueKey('no-followers'),
+                          style: AppTypography.body(
+                            size: 12,
+                            color: p.textSecondary,
+                          ),
+                        ),
+                      if (!_followersTab)
+                        for (final FriendInfo f in friends)
+                          _FriendTile(
+                            friend: f,
+                            followsMe: followMe.contains(f.uid),
+                            onChallenge: () => _challenge(f),
+                            onRemove: () => _remove(f),
+                          ),
+                      if (_followersTab)
+                        for (final FriendInfo f in followers)
+                          _FriendTile(
+                            key: ValueKey('follower-${f.uid}'),
+                            friend: f,
+                            followsMe: true,
+                            onChallenge: iFollow.contains(f.uid)
+                                ? () => _challenge(f)
+                                : null,
+                            onFollowBack: iFollow.contains(f.uid) || _busy
+                                ? null
+                                : () => _followBack(f),
+                          ),
+                    ],
+                  );
+                },
               );
             },
           ),
@@ -295,14 +395,19 @@ class _FriendsScreenState extends State<FriendsScreen> {
 
 class _FriendTile extends StatelessWidget {
   const _FriendTile({
+    super.key,
     required this.friend,
-    required this.onChallenge,
-    required this.onRemove,
+    this.followsMe = false,
+    this.onChallenge,
+    this.onRemove,
+    this.onFollowBack,
   });
 
   final FriendInfo friend;
-  final VoidCallback onChallenge;
-  final VoidCallback onRemove;
+  final bool followsMe;
+  final VoidCallback? onChallenge;
+  final VoidCallback? onRemove;
+  final VoidCallback? onFollowBack;
 
   @override
   Widget build(BuildContext context) {
@@ -342,7 +447,13 @@ class _FriendTile extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '${pr?.rating ?? ''} · ${online ? o.online : o.offline}',
+                        [
+                          if (pr?.rating != null) '${pr!.rating}',
+                          online ? o.online : o.offline,
+                          if (followsMe && onRemove != null) o.followsYou,
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: AppTypography.body(
                           size: 11,
                           color: online ? p.positive : p.textSecondary,
@@ -351,20 +462,71 @@ class _FriendTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                TextButton(
-                  key: ValueKey('challenge-${friend.uid}'),
-                  onPressed: onChallenge,
-                  child: Text(o.challenge),
-                ),
-                PopupMenuButton<int>(
-                  onSelected: (_) => onRemove(),
-                  itemBuilder: (_) => [
-                    PopupMenuItem<int>(value: 0, child: Text(o.removeFriend)),
-                  ],
-                ),
+                if (onFollowBack != null)
+                  TextButton(
+                    key: ValueKey('follow-back-${friend.uid}'),
+                    onPressed: onFollowBack,
+                    child: Text(o.followBack),
+                  )
+                else if (onChallenge != null)
+                  TextButton(
+                    key: ValueKey('challenge-${friend.uid}'),
+                    onPressed: onChallenge,
+                    child: Text(o.challenge),
+                  ),
+                if (onRemove != null)
+                  PopupMenuButton<int>(
+                    onSelected: (_) => onRemove!(),
+                    itemBuilder: (_) => [
+                      PopupMenuItem<int>(value: 0, child: Text(o.removeFriend)),
+                    ],
+                  ),
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+/// One half of the Following / Followers switch.
+class _TabButton extends StatelessWidget {
+  const _TabButton({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Material(
+      color: selected ? p.invertedFill : p.surface,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 8),
+          decoration: BoxDecoration(
+            border: Border.all(color: p.strongBorder, width: 1.5),
+          ),
+          child: Text(
+            label.toUpperCase(),
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTypography.body(
+              size: 11,
+              weight: 700,
+              letterSpacing: 0.6,
+              color: selected ? p.invertedText : p.textPrimary,
+            ),
+          ),
         ),
       ),
     );

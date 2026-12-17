@@ -20,6 +20,7 @@ import '../auth/auth_screens.dart';
 import '../match/match_setup_screens.dart';
 import '../puzzles/puzzle_screens.dart';
 import '../online/online_history_screen.dart';
+import '../online/notifications_screen.dart';
 import '../online/online_lobby_screen.dart';
 import '../online/play_friend_screen.dart';
 import '../social/social_screens.dart';
@@ -68,18 +69,11 @@ class DashboardScreen extends StatelessWidget {
                 BrandHeaderLogo(line1: s.brandLine1, line2: s.brandLine2),
                 Row(
                   children: [
-                    IconButton(
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const HighlightsScreen(),
-                          ),
-                        );
-                      },
-                      icon: Icon(
-                        Icons.notifications_none,
-                        size: 22,
-                        color: p.textPrimary,
+                    NotificationsBell(
+                      onSignedOut: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const HighlightsScreen(),
+                        ),
                       ),
                     ),
                     InkWell(

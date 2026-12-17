@@ -25,6 +25,60 @@ void _enterMainApp(BuildContext context) {
 mixin _AuthFlow<T extends StatefulWidget> on State<T> {
   bool busy = false;
 
+  /// What the busy layer says while [busy].
+  String busyText(OnlineStrings o) => o.signingIn;
+
+  /// Covers the screen while an account action runs, so it is clear that
+  /// something is happening and nothing can be tapped twice.
+  Widget withBusyLayer(Widget screen) {
+    final p = context.palette;
+    return Stack(
+      children: [
+        screen,
+        if (busy)
+          Positioned.fill(
+            child: ColoredBox(
+              key: const ValueKey('auth-busy'),
+              color: p.background.withValues(alpha: 0.72),
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 22,
+                    vertical: 18,
+                  ),
+                  decoration: BoxDecoration(
+                    color: p.surface,
+                    border: Border.all(color: p.strongBorder, width: 2),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox.square(
+                        dimension: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: p.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Text(
+                        busyText(context.strings.online),
+                        style: AppTypography.body(
+                          size: 14,
+                          weight: 700,
+                          color: p.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   /// True: go back to the screen that asked for sign-in.
   bool get returnAfterSignIn;
 
@@ -39,6 +93,7 @@ mixin _AuthFlow<T extends StatefulWidget> on State<T> {
       return false;
     }
     if (busy) return false;
+    FocusScope.of(context).unfocus();
     setState(() => busy = true);
     try {
       await action(svc);
@@ -104,88 +159,88 @@ class _SignInScreenState extends State<SignInScreen>
     final p = context.palette;
     final s = context.strings;
 
-    return Scaffold(
-      backgroundColor: p.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            const BrutalistTopBar(showDivider: false),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.only(top: 10),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  s.signInTitle,
-                                  style: AppTypography.display(
-                                    size: 46,
-                                    color: p.textPrimary,
+    return withBusyLayer(
+      Scaffold(
+        backgroundColor: p.background,
+        body: SafeArea(
+          child: Column(
+            children: [
+              const BrutalistTopBar(showDivider: false),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 10),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    s.signInTitle,
+                                    style: AppTypography.display(
+                                      size: 46,
+                                      color: p.textPrimary,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  s.signInSubtitle,
-                                  style: AppTypography.body(
-                                    size: 12.5,
-                                    color: p.textSecondary,
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    s.signInSubtitle,
+                                    style: AppTypography.body(
+                                      size: 12.5,
+                                      color: p.textSecondary,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          const SculptedChessPiece(
+                            type: ChessPieceType.king,
+                            side: PieceSide.black,
+                            size: 96,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 26),
+                      sso(),
+                      if (!widget.returnAfterSignIn) ...[
+                        const SizedBox(height: 12),
+                        TextButton(
+                          key: const ValueKey('play-offline'),
+                          onPressed: () => _enterMainApp(context),
+                          child: Text(
+                            s.online.playOffline,
+                            style: AppTypography.body(
+                              size: 12,
+                              weight: 700,
+                              color: p.textPrimary,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        const SculptedChessPiece(
-                          type: ChessPieceType.king,
-                          side: PieceSide.black,
-                          size: 96,
-                        ),
                       ],
-                    ),
-                    const SizedBox(height: 26),
-                    sso(),
-                    if (busy) ...[
-                      const SizedBox(height: 16),
-                      const Center(child: CircularProgressIndicator()),
-                    ],
-                    if (!widget.returnAfterSignIn) ...[
-                      const SizedBox(height: 12),
-                      TextButton(
-                        key: const ValueKey('play-offline'),
-                        onPressed: () => _enterMainApp(context),
-                        child: Text(
-                          s.online.playOffline,
-                          style: AppTypography.body(
-                            size: 12,
-                            weight: 700,
-                            color: p.textPrimary,
+                      const SizedBox(height: 22),
+                      Row(
+                        children: [
+                          const ThreeSquareMark(squareSize: 6),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Container(height: 1, color: p.border),
                           ),
-                        ),
+                        ],
                       ),
                     ],
-                    const SizedBox(height: 22),
-                    Row(
-                      children: [
-                        const ThreeSquareMark(squareSize: 6),
-                        const SizedBox(width: 14),
-                        Expanded(child: Container(height: 1, color: p.border)),
-                      ],
-                    ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -325,6 +380,9 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen>
   bool get returnAfterSignIn => widget.returnAfterSignIn;
 
   @override
+  String busyText(OnlineStrings o) => _signUp ? o.creatingAccount : o.signingIn;
+
+  @override
   void initState() {
     super.initState();
     _phone.addListener(_onType);
@@ -389,117 +447,117 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen>
   Widget build(BuildContext context) {
     final p = context.palette;
     final o = context.strings.online;
-    return Scaffold(
-      backgroundColor: p.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            const BrutalistTopBar(showDivider: false),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      o.phoneTitle,
-                      style: AppTypography.display(
-                        size: 46,
-                        color: p.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    _ModeTabs(
-                      signUp: _signUp,
-                      onChanged: busy
-                          ? null
-                          : (bool v) => setState(() => _signUp = v),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      _signUp ? o.phoneSignUpSubtitle : o.phoneLoginSubtitle,
-                      style: AppTypography.body(
-                        size: 12.5,
-                        color: p.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    if (_signUp) ...[
-                      BrutalistTextField(
-                        key: const ValueKey('name-field'),
-                        label: o.nameLabel,
-                        hint: o.nameHint,
-                        controller: _name,
-                      ),
-                      const SizedBox(height: 14),
-                    ],
-                    _label(o.phoneLabel),
-                    const SizedBox(height: 6),
-                    _PhoneField(
-                      controller: _phone,
-                      enabled: !busy,
-                      autofocus: !_signUp,
-                      onSubmitted: null,
-                    ),
-                    const SizedBox(height: 14),
-                    BrutalistTextField(
-                      key: const ValueKey('password-field'),
-                      label: o.passwordLabel,
-                      hint: o.passwordHint,
-                      controller: _password,
-                      obscureText: true,
-                    ),
-                    const SizedBox(height: 16),
-                    BrutalistButton(
-                      key: const ValueKey('phone-continue'),
-                      label: _signUp
-                          ? o.phoneSignUpButton
-                          : o.phoneSignInButton,
-                      onPressed: busy || !_ready ? null : _submit,
-                    ),
-                    TextButton(
-                      key: const ValueKey('phone-switch-mode'),
-                      onPressed: busy ? null : _switchMode,
-                      child: Text(
-                        _signUp ? o.haveAccount : o.noAccountYet,
-                        style: AppTypography.body(
-                          size: 12,
-                          weight: 700,
+    return withBusyLayer(
+      Scaffold(
+        backgroundColor: p.background,
+        body: SafeArea(
+          child: Column(
+            children: [
+              const BrutalistTopBar(showDivider: false),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        o.phoneTitle,
+                        style: AppTypography.display(
+                          size: 46,
                           color: p.textPrimary,
                         ),
                       ),
-                    ),
-                    if (busy) ...[
-                      const SizedBox(height: 8),
-                      const Center(child: CircularProgressIndicator()),
-                    ],
-                    const SizedBox(height: 14),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.info_outline,
-                          size: 15,
+                      const SizedBox(height: 12),
+                      _ModeTabs(
+                        signUp: _signUp,
+                        onChanged: busy
+                            ? null
+                            : (bool v) => setState(() => _signUp = v),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        _signUp ? o.phoneSignUpSubtitle : o.phoneLoginSubtitle,
+                        style: AppTypography.body(
+                          size: 12.5,
                           color: p.textSecondary,
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            o.oneDeviceNote,
-                            key: const ValueKey('one-device-note'),
-                            style: AppTypography.body(
-                              size: 11.5,
-                              color: p.textSecondary,
-                            ),
+                      ),
+                      const SizedBox(height: 18),
+                      if (_signUp) ...[
+                        BrutalistTextField(
+                          key: const ValueKey('name-field'),
+                          label: o.nameLabel,
+                          hint: o.nameHint,
+                          controller: _name,
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      _label(o.phoneLabel),
+                      const SizedBox(height: 6),
+                      _PhoneField(
+                        controller: _phone,
+                        enabled: !busy,
+                        autofocus: !_signUp,
+                        onSubmitted: null,
+                      ),
+                      const SizedBox(height: 14),
+                      BrutalistTextField(
+                        key: const ValueKey('password-field'),
+                        label: o.passwordLabel,
+                        hint: o.passwordHint,
+                        controller: _password,
+                        obscureText: true,
+                      ),
+                      const SizedBox(height: 16),
+                      BrutalistButton(
+                        key: const ValueKey('phone-continue'),
+                        label: _signUp
+                            ? o.phoneSignUpButton
+                            : o.phoneSignInButton,
+                        loading: busy,
+                        onPressed: busy || !_ready ? null : _submit,
+                      ),
+                      TextButton(
+                        key: const ValueKey('phone-switch-mode'),
+                        onPressed: busy ? null : _switchMode,
+                        child: Text(
+                          _signUp ? o.haveAccount : o.noAccountYet,
+                          style: AppTypography.body(
+                            size: 12,
+                            weight: 700,
+                            color: p.textPrimary,
                           ),
                         ),
-                      ],
-                    ),
-                  ],
+                      ),
+
+                      const SizedBox(height: 14),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.info_outline,
+                            size: 15,
+                            color: p.textSecondary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              o.oneDeviceNote,
+                              key: const ValueKey('one-device-note'),
+                              style: AppTypography.body(
+                                size: 11.5,
+                                color: p.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

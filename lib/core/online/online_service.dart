@@ -112,6 +112,14 @@ abstract class OnlineService extends ChangeNotifier {
 
   Stream<List<FriendInfo>> watchFriends();
 
+  /// Players who follow this player, newest first.
+  Stream<List<FriendInfo>> watchFollowers();
+
+  /// The notifications the server sent, newest first (the last 50).
+  Stream<List<AppNotice>> watchNotifications();
+  Future<void> markNotificationsRead(Iterable<String> ids);
+  Future<void> clearNotifications(Iterable<String> ids);
+
   /// Requests other players sent to this player.
   Stream<List<FriendRequest>> watchFriendRequests();
   Future<PlayerProfile?> findPlayerByCode(String code);
@@ -231,6 +239,14 @@ class OfflineOnlineService extends OnlineService {
   Stream<List<FriendInfo>> watchFriends() => Stream.value(const []);
   @override
   Stream<List<FriendRequest>> watchFriendRequests() => Stream.value(const []);
+  @override
+  Stream<List<FriendInfo>> watchFollowers() => Stream.value(const []);
+  @override
+  Stream<List<AppNotice>> watchNotifications() => Stream.value(const []);
+  @override
+  Future<void> markNotificationsRead(Iterable<String> ids) async {}
+  @override
+  Future<void> clearNotifications(Iterable<String> ids) async {}
   @override
   Future<PlayerProfile?> findPlayerByCode(String code) async => null;
   @override

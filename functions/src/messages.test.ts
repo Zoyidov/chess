@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   devicesToNotify,
+  feedEntry,
   GameDoc,
   pushesForGameUpdate,
   pushesForNewGame,
@@ -102,4 +103,25 @@ test("a follow tells the followed player who it was", () => {
   assert.equal(p.type, "friendRequest");
   assert.match(p.text("uz").body, /Vali/);
   assert.match(pushForFollow("b", "").text("en").body, /\?/);
+});
+
+test("pushes are kept for the in-app list, except single moves", () => {
+  const invite = pushesForNewGame("g1", { ...base, status: "pending", invitee: "b" })[0];
+  const e = feedEntry(invite)!;
+  assert.equal(e.type, "invite");
+  assert.equal(e.gameId, "g1");
+  assert.equal(e.from, "w");
+  assert.equal(e.read, false);
+  const text = e.text as Record<string, { title: string; body: string }>;
+  assert.equal(text.uz.title, "Yangi chaqiruv");
+  assert.equal(text.en.title, "New challenge");
+  assert.ok(text.ru.body.includes("Ali"));
+
+  const move = pushesForGameUpdate("g1", base, { ...base, moves: ["e2e4"] })[0];
+  assert.equal(feedEntry(move), null);
+
+  const follow = feedEntry(pushForFollow("b", "Ali", "w"))!;
+  assert.equal(follow.type, "follow");
+  assert.equal(follow.from, "w");
+  assert.equal(feedEntry(pushForFriendRequest({ from: "w", to: "b", fromName: "Ali" }))!.from, "w");
 });
