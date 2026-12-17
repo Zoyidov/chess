@@ -306,8 +306,11 @@ class MemoryOnlineService extends OnlineService {
   Future<SyncedProgress?> loadProgress() async => backend.progress[_uid];
 
   @override
-  Future<void> saveProgress(SyncedProgress progress) async {
-    backend.progress[_uid] = progress;
+  Future<SyncedProgress> saveProgress(SyncedProgress progress) async {
+    final SyncedProgress? old = backend.progress[_uid];
+    final SyncedProgress stored = old == null ? progress : old.merge(progress);
+    backend.progress[_uid] = stored;
+    return stored;
   }
 
   // --------------------------------------------------------- matchmaking

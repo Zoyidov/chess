@@ -75,7 +75,10 @@ abstract class OnlineService extends ChangeNotifier {
   // ------------------------------------------------------------- progress
 
   Future<SyncedProgress?> loadProgress();
-  Future<void> saveProgress(SyncedProgress progress);
+
+  /// Stores [progress] merged with what's already stored (nothing is ever
+  /// lowered) and returns what is stored now.
+  Future<SyncedProgress> saveProgress(SyncedProgress progress);
 
   // ---------------------------------------------------------- matchmaking
 
@@ -193,7 +196,8 @@ class OfflineOnlineService extends OnlineService {
   @override
   Future<SyncedProgress?> loadProgress() async => null;
   @override
-  Future<void> saveProgress(SyncedProgress progress) async {}
+  Future<SyncedProgress> saveProgress(SyncedProgress progress) async =>
+      progress;
   @override
   Future<String?> findMatch(TimeControl tc) async => _no();
   @override

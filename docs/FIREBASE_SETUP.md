@@ -23,6 +23,8 @@ Bitta akkaunt bir vaqtda bitta qurilmada ishlaydi. Qaysi qurilma ekani `users/{u
 
 Har bir ism faqat bitta akkauntga tegishli (katta-kichik harf farqi hisobga olinmaydi). Band ismlar `usernames/{kichik_harfdagi_ism}` hujjatlarida turadi va ism ro'yxatdan o'tishda hamda ism o'zgartirishda bitta tranzaksiyada tekshiriladi. Eski akkauntlar keyingi kirishda o'z ismini band qiladi.
 
+Eski telefon akkauntlari: parol qo'shilishidan oldin raqam bilan kirish qurilmada anonim akkaunt ochib, raqamni `phones/{raqam}` da band qilardi. O'sha qurilmadagi kirish yo'qolgan bo'lsa (ilova qayta o'rnatilgan, boshqa bundle id), shu raqam bilan ro'yxatdan o'tish yangi akkaunt ochadi. `onSessionWritten` har kirishda buni tekshiradi: raqamning eski akkaunti o'z kirish usuliga ega bo'lmasa, uning reytingi, o'yinlari, kuzatuvlari, kuzatuvchilari va darslari yangi akkauntga ko'chiriladi, eski akkaunt o'chiriladi. Ism yangi akkauntniki qoladi, eski ism bo'shaydi.
+
 Do'st qo'shish "kuzatish" (follow) kabi ishlaydi: o'yinchini ismi yoki kodi bo'yicha topib, bir bosishda kuzatasiz. Kuzatilgan o'yinchiga push boradi (`onFollow`). Kuzatgan ham, kuzatilgan ham bir-birini o'yinga chaqira oladi. Kuzatish faqat o'z ro'yxatingizga yoziladi: `users/{uid}/friends/{fid}` hujjati `follow: true` bilan.
 
 ## 3. Android: SHA kalitlari va yangi konfiguratsiya
@@ -62,7 +64,7 @@ Blaze yoqilgandan keyin funksiyalar va qoidalarni yuklang (har safar `functions/
 firebase deploy --only functions,firestore:rules,firestore:indexes
 ```
 
-Push ishlayotganini tekshirish: konsol → **Functions** ro'yxatida `onGameCreated`, `onGameUpdated`, `onFriendRequest`, `onFollow` ko'rinishi kerak. Bitta telefondan do'stga chaqiruv yuboring, ikkinchi telefon qulflangan bo'lsa ham bildirishnoma kelishi kerak. Kelmasa, **Functions → Logs** da `Push failed` qatorini qidiring.
+Push ishlayotganini tekshirish: konsol → **Functions** ro'yxatida `onGameCreated`, `onGameUpdated`, `onFriendRequest`, `onFollow`, `onSessionWritten` ko'rinishi kerak. Bitta telefondan do'stga chaqiruv yuboring, ikkinchi telefon qulflangan bo'lsa ham bildirishnoma kelishi kerak. Kelmasa, **Functions → Logs** da `Push failed` qatorini qidiring.
 
 ## 6. Keyinroq: do'kon havolalari va majburiy yangilanish
 
