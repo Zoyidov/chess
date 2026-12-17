@@ -64,6 +64,22 @@ enum BoardThemeType {
   };
 }
 
+/// How the pieces look. [classic] is drawn in code; the others are pictures
+/// in assets/pieces (authors and licenses in assets/pieces/LICENSES.md).
+enum PieceSetType {
+  classic(null),
+  chessnut('chessnut'),
+  fantasy('fantasy'),
+  spatial('spatial'),
+  celtic('celtic'),
+  pixel('pixel');
+
+  const PieceSetType(this.folder);
+
+  /// Folder under assets/pieces, or null for the drawn set.
+  final String? folder;
+}
+
 enum ExperienceLevel { beginner, intermediate, professional }
 
 enum GameModeType { online, friend, ai, localPassPlay }
@@ -75,6 +91,7 @@ class AppSettingsController extends ChangeNotifier {
   AppLocale _locale = AppLocale.uz;
   ThemeMode _themeMode = ThemeMode.light;
   BoardThemeType _boardTheme = BoardThemeType.classic;
+  PieceSetType _pieceSet = PieceSetType.classic;
   ExperienceLevel _experienceLevel = ExperienceLevel.intermediate;
   GameModeType _gameMode = GameModeType.online;
   AiDifficultyLevel _aiDifficulty = AiDifficultyLevel.grandmaster;
@@ -102,6 +119,7 @@ class AppSettingsController extends ChangeNotifier {
   ThemeMode get themeMode => _themeMode;
   bool get isDarkMode => _themeMode == ThemeMode.dark;
   BoardThemeType get boardTheme => _boardTheme;
+  PieceSetType get pieceSet => _pieceSet;
   ExperienceLevel get experienceLevel => _experienceLevel;
   GameModeType get gameMode => _gameMode;
   AiDifficultyLevel get aiDifficulty => _aiDifficulty;
@@ -151,6 +169,12 @@ class AppSettingsController extends ChangeNotifier {
   void setBoardTheme(BoardThemeType theme) {
     if (_boardTheme == theme) return;
     _boardTheme = theme;
+    notifyListeners();
+  }
+
+  void setPieceSet(PieceSetType set) {
+    if (_pieceSet == set) return;
+    _pieceSet = set;
     notifyListeners();
   }
 
@@ -305,6 +329,7 @@ class AppSettingsController extends ChangeNotifier {
     _locale = _enum(AppLocale.values, m['locale'], _locale);
     _themeMode = _enum(ThemeMode.values, m['themeMode'], _themeMode);
     _boardTheme = _enum(BoardThemeType.values, m['boardTheme'], _boardTheme);
+    _pieceSet = _enum(PieceSetType.values, m['pieceSet'], _pieceSet);
     _experienceLevel = _enum(
       ExperienceLevel.values,
       m['experience'],
@@ -358,6 +383,7 @@ class AppSettingsController extends ChangeNotifier {
         'locale': _locale.name,
         'themeMode': _themeMode.name,
         'boardTheme': _boardTheme.name,
+        'pieceSet': _pieceSet.name,
         'experience': _experienceLevel.name,
         'aiDifficulty': _aiDifficulty.name,
         'sound': _soundEffects,
@@ -426,6 +452,10 @@ class AppSettingsScope extends InheritedNotifier<AppSettingsController> {
     assert(scope != null, 'AppSettingsScope not found in widget tree');
     return scope!.notifier!;
   }
+
+  /// The settings, or null where the tree has none (e.g. a bare test).
+  static AppSettingsController? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppSettingsScope>()?.notifier;
 }
 
 extension AppStringsBuildContext on BuildContext {

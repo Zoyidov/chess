@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -32,6 +34,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   GameFeedback.player = AssetSoundPlayer();
+  LicenseRegistry.addLicense(_pieceSetLicenses);
   final AppSettingsController settings = AppSettingsController();
   SharedPreferences? prefs;
   try {
@@ -237,4 +240,22 @@ class _StrategicChessAppState extends State<StrategicChessApp> {
       ),
     );
   }
+}
+
+/// The licenses of the piece pictures (assets/pieces/LICENSES.md), so they
+/// show in the app's list of licenses.
+Stream<LicenseEntry> _pieceSetLicenses() async* {
+  final String mit = await rootBundle.loadString(
+    'assets/pieces/MIT_LICENSE.txt',
+  );
+  final String apache = await rootBundle.loadString(
+    'assets/pieces/APACHE_LICENSE.txt',
+  );
+  yield LicenseEntryWithLineBreaks(<String>[
+    'Fantasy, Spatial, Celtic chess pieces',
+  ], mit);
+  yield LicenseEntryWithLineBreaks(<String>['Chessnut chess pieces'], apache);
+  yield const LicenseEntryWithLineBreaks(<String>[
+    'RhosGFX pixel chess pieces',
+  ], 'CC0 1.0 Universal (public domain dedication), by RhosGFX.');
 }

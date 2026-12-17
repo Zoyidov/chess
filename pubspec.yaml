@@ -34,6 +34,13 @@ flutter:
   # Written by tool/make_sounds.py.
   assets:
     - assets/sounds/
+    # Piece sets and their licenses: assets/pieces/LICENSES.md.
+    - assets/pieces/
+    - assets/pieces/chessnut/
+    - assets/pieces/fantasy/
+    - assets/pieces/spatial/
+    - assets/pieces/celtic/
+    - assets/pieces/pixel/
 
   fonts:
     - family: BebasNeue

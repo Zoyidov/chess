@@ -947,6 +947,8 @@ class SettingsScreen extends StatelessWidget {
                     // BOARD THEME Swatches
                     _BoardThemePicker(themes: themes),
                     const SizedBox(height: 8),
+                    const _PieceSetPicker(),
+                    const SizedBox(height: 8),
 
                     Text(
                       s.account,
@@ -1160,6 +1162,166 @@ class _BoardThemePickerState extends State<_BoardThemePicker> {
                                   size: 56,
                                   boardTheme: t.type,
                                   showPieces: true,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Chooses how the pieces look: one row, the rest behind "View more".
+class _PieceSetPicker extends StatefulWidget {
+  const _PieceSetPicker();
+
+  @override
+  State<_PieceSetPicker> createState() => _PieceSetPickerState();
+}
+
+class _PieceSetPickerState extends State<_PieceSetPicker> {
+  static const int _perRow = 4;
+  bool _open = false;
+
+  String _label(BuildContext context, PieceSetType set) => switch (set) {
+    PieceSetType.classic => context.strings.classicTheme,
+    PieceSetType.chessnut => 'Chessnut',
+    PieceSetType.fantasy => 'Fantasy',
+    PieceSetType.spatial => 'Spatial',
+    PieceSetType.celtic => 'Celtic',
+    PieceSetType.pixel => context.strings.pixelPieces,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final s = context.strings;
+    final settings = context.settings;
+    const List<PieceSetType> all = PieceSetType.values;
+    List<PieceSetType> shown = all;
+    if (!_open && all.length > _perRow) {
+      shown = all.take(_perRow).toList();
+      // The chosen set stays in sight even when it is further down.
+      final int at = all.indexOf(settings.pieceSet);
+      if (at >= _perRow) shown[_perRow - 1] = all[at];
+    }
+    final (Color light, Color dark) = settings.boardTheme.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              s.pieceSet,
+              style: AppTypography.body(
+                size: 10,
+                weight: 700,
+                letterSpacing: 0.9,
+                color: p.textSecondary,
+              ),
+            ),
+            InkWell(
+              key: const ValueKey('piece-sets-more'),
+              onTap: () => setState(() => _open = !_open),
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _open ? s.viewLess : s.viewMore,
+                      style: AppTypography.body(
+                        size: 10.5,
+                        weight: 600,
+                        color: p.textPrimary,
+                      ),
+                    ),
+                    Icon(
+                      _open ? Icons.expand_less : Icons.expand_more,
+                      size: 16,
+                      color: p.textPrimary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 200),
+          alignment: Alignment.topCenter,
+          child: Column(
+            children: [
+              for (int row = 0; row < shown.length; row += _perRow)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: List.generate(_perRow, (i) {
+                      if (row + i >= shown.length) {
+                        return const Expanded(child: SizedBox());
+                      }
+                      final PieceSetType set = shown[row + i];
+                      final bool selected = settings.pieceSet == set;
+                      return Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            right: i == _perRow - 1 ? 0 : 8,
+                          ),
+                          child: BrutalistCard(
+                            key: ValueKey<String>('piece-set-${set.name}'),
+                            strongBorder: selected,
+                            padding: const EdgeInsets.all(6),
+                            onTap: () => settings.setPieceSet(set),
+                            child: Column(
+                              children: [
+                                Text(
+                                  _label(context, set),
+                                  style: AppTypography.body(
+                                    size: 9.5,
+                                    weight: selected ? 700 : 500,
+                                    color: p.textPrimary,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 6),
+                                // A preview in this set's own pictures, on
+                                // the chosen board's colours.
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    ColoredBox(
+                                      color: light,
+                                      child: ChessPieceIcon(
+                                        piece: const BoardPiece(
+                                          ChessPieceType.knight,
+                                          PieceSide.white,
+                                        ),
+                                        size: 28,
+                                        pieceSet: set,
+                                      ),
+                                    ),
+                                    ColoredBox(
+                                      color: dark,
+                                      child: ChessPieceIcon(
+                                        piece: const BoardPiece(
+                                          ChessPieceType.king,
+                                          PieceSide.black,
+                                        ),
+                                        size: 28,
+                                        pieceSet: set,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
