@@ -20,9 +20,12 @@ const ServerTime kServerTime = ServerTime._();
 /// delay between reading the clock and the write reaching the server.
 const int kClockGraceMs = 3000;
 
-/// Testing aid: both players of a rated game may ask for the best move, and
-/// both are told so on the board. Set to false for the store release.
+/// Testing aid: both players of a rated game may ask for the best move.
+/// Set to false for the store release.
 const bool kRatedHelp = true;
+
+/// How long a player holds the status line of a rated game for the hint.
+const Duration kRatedHelpHold = Duration(seconds: 3);
 
 /// Data for a new game between [white] and [black].
 Map<String, dynamic> newGameData({
@@ -36,7 +39,7 @@ Map<String, dynamic> newGameData({
 }) {
   return <String, dynamic>{
     if (room != null) 'room': room,
-    if (kRatedHelp && rated && white.helpReady && black.helpReady) 'help': true,
+    if (kRatedHelp && rated) 'help': true,
     'white': white.uid,
     'black': black.uid,
     'players': <String>[white.uid, black.uid],

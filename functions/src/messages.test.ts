@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  devicesToNotify,
   GameDoc,
   pushesForGameUpdate,
   pushesForNewGame,
@@ -83,4 +84,13 @@ test("friend requests", () => {
   assert.equal(pushForFriendRequest(r).uid, "b");
   assert.equal(pushForFriendAccepted(r).uid, "a");
   assert.match(pushForFriendAccepted(r).text("uz").body, /Vali/);
+});
+
+test("pushes go to the device the account is signed in on", () => {
+  const devices = [{ device: "old" }, { device: "new" }, {}];
+  assert.deepEqual(devicesToNotify(devices, "new"), [1]);
+  // Not saved yet from the new device: only tokens from older app versions.
+  assert.deepEqual(devicesToNotify(devices, "other"), [2]);
+  // No session written yet: every device, as before.
+  assert.deepEqual(devicesToNotify(devices, undefined), [0, 1, 2]);
 });

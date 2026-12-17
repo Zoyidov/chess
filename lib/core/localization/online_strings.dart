@@ -26,51 +26,57 @@ class OnlineStrings {
   );
   String get phoneTitle => _p(uz: 'TELEFON', ru: 'ТЕЛЕФОН', en: 'PHONE');
   String get comingSoon => _p(uz: 'TEZ ORADA', ru: 'СКОРО', en: 'COMING SOON');
-  String get phoneSubtitleNoCode => _p(
-    uz: 'Raqamingizni yozing va kiring. Hozircha SMS kod kerak emas.',
-    ru: 'Введите номер и войдите. Код из SMS пока не нужен.',
-    en: 'Type your number and sign in. No SMS code is needed for now.',
+  String get loginTab => _p(uz: 'KIRISH', ru: 'ВХОД', en: 'LOG IN');
+  String get signUpTab =>
+      _p(uz: 'RO‘YXATDAN O‘TISH', ru: 'РЕГИСТРАЦИЯ', en: 'SIGN UP');
+  String get phoneLoginSubtitle => _p(
+    uz: 'Raqamingiz va parolingiz bilan kiring.',
+    ru: 'Войдите по номеру и паролю.',
+    en: 'Log in with your number and password.',
   );
-  String get phoneDeviceNote => _p(
-    uz: 'Bu akkaunt faqat shu qurilmada saqlanadi. Akkauntdan chiqsangiz yoki ilovani o‘chirsangiz, unga qaytib kira olmaysiz.',
-    ru: 'Этот аккаунт хранится только на этом устройстве. Если выйти из него или удалить приложение, вернуться в него не получится.',
-    en: 'This account lives on this device only. If you sign out or remove the app, you can’t get back into it.',
+  String get phoneSignUpSubtitle => _p(
+    uz: 'Yangi akkaunt oching. Reyting va progress unda saqlanadi.',
+    ru: 'Создайте аккаунт. Рейтинг и прогресс сохранятся в нём.',
+    en: 'Create an account. Your rating and progress are kept in it.',
   );
-  String get phoneSignInButton => _p(uz: 'KIRISH', ru: 'ВОЙТИ', en: 'SIGN IN');
-  String get signOutPhoneTitle => _p(
-    uz: 'Akkauntdan chiqasizmi?',
-    ru: 'Выйти из аккаунта?',
-    en: 'Sign out?',
+  String get phoneSignInButton => _p(uz: 'KIRISH', ru: 'ВОЙТИ', en: 'LOG IN');
+  String get phoneSignUpButton =>
+      _p(uz: 'AKKAUNT OCHISH', ru: 'СОЗДАТЬ АККАУНТ', en: 'CREATE ACCOUNT');
+  String get passwordLabel => _p(uz: 'PAROL', ru: 'ПАРОЛЬ', en: 'PASSWORD');
+  String get passwordHint => _p(
+    uz: 'Kamida 6 ta belgi',
+    ru: 'Не меньше 6 символов',
+    en: 'At least 6 characters',
   );
-  String get signOutPhoneBody => _p(
-    uz: 'Telefon raqamli akkaunt faqat shu qurilmada saqlanadi. Chiqsangiz, u reyting, do‘stlar va progress bilan birga o‘chadi, raqam esa bo‘shaydi.',
-    ru: 'Аккаунт по номеру хранится только на этом устройстве. После выхода он удалится вместе с рейтингом, друзьями и прогрессом, а номер освободится.',
-    en: 'A phone account lives on this device only. Signing out deletes it with its rating, friends and progress, and frees the number.',
+  String get nameHint => _p(uz: 'Ismingiz', ru: 'Ваше имя', en: 'Your name');
+  String get noAccountYet => _p(
+    uz: 'Akkauntingiz yo‘qmi? Ro‘yxatdan o‘ting',
+    ru: 'Нет аккаунта? Зарегистрируйтесь',
+    en: 'No account yet? Sign up',
   );
-  String get signOutAndDelete => _p(
-    uz: 'Chiqish va o‘chirish',
-    ru: 'Выйти и удалить',
-    en: 'Sign out and delete',
+  String get haveAccount => _p(
+    uz: 'Akkauntingiz bormi? Kiring',
+    ru: 'Уже есть аккаунт? Войдите',
+    en: 'Have an account? Log in',
   );
-  String get phoneSubtitle => _p(
-    uz: 'Raqamingizga SMS kod yuboramiz.',
-    ru: 'Мы отправим SMS с кодом на ваш номер.',
-    en: 'We will text a code to your number.',
+  String get oneDeviceNote => _p(
+    uz: 'Bitta akkauntga bir vaqtda bitta qurilmadan kirish mumkin. Boshqa qurilmadan kirsangiz, bu yerdan avtomatik chiqasiz.',
+    ru: 'В аккаунт можно войти только с одного устройства. Если войти с другого, здесь произойдёт автоматический выход.',
+    en: 'An account can be signed in on one device at a time. Signing in on another device signs you out here.',
+  );
+  String get signedOutElsewhereTitle => _p(
+    uz: 'Boshqa qurilmadan kirildi',
+    ru: 'Вход с другого устройства',
+    en: 'Signed in on another device',
+  );
+  String get signedOutElsewhereBody => _p(
+    uz: 'Akkauntingizga boshqa qurilmadan kirildi, shuning uchun bu qurilmadan chiqdingiz. Bu siz bo‘lmasangiz, qaytadan kirib parolni yangilang.',
+    ru: 'В ваш аккаунт вошли с другого устройства, поэтому здесь выполнен выход. Если это были не вы, войдите снова и смените пароль.',
+    en: 'Your account was signed in on another device, so this one was signed out. If that wasn’t you, sign in again and change your password.',
   );
   String get phoneLabel =>
       _p(uz: 'TELEFON RAQAM', ru: 'НОМЕР ТЕЛЕФОНА', en: 'PHONE NUMBER');
   String get phoneHint => '+998 90 123 45 67';
-  String get sendCode =>
-      _p(uz: 'KOD YUBORISH', ru: 'ОТПРАВИТЬ КОД', en: 'SEND CODE');
-  String get codeLabel => _p(uz: 'SMS KOD', ru: 'КОД ИЗ SMS', en: 'SMS CODE');
-  String get codeHint => '123456';
-  String get confirmCode =>
-      _p(uz: 'TASDIQLASH', ru: 'ПОДТВЕРДИТЬ', en: 'CONFIRM');
-  String codeSentTo(String phone) => _p(
-    uz: 'Kod $phone raqamiga yuborildi.',
-    ru: 'Код отправлен на $phone.',
-    en: 'Code sent to $phone.',
-  );
   String get signOut => _p(uz: 'Chiqish', ru: 'Выйти', en: 'Sign out');
   String get signIn => _p(uz: 'Kirish', ru: 'Войти', en: 'Sign in');
   String get deleteAccount => _p(
@@ -130,6 +136,16 @@ class OnlineStrings {
   // ------------------------------------------------------- game codes
   String get playFriendTitle =>
       _p(uz: 'DO‘ST BILAN', ru: 'С ДРУГОМ', en: 'WITH A FRIEND');
+  String get callFriendDesc => _p(
+    uz: 'Do‘stingizga bildirishnoma boradi. U qabul qilsa, o‘yin boshlanadi. Kod kerak emas.',
+    ru: 'Другу придёт уведомление. Когда он примет вызов, игра начнётся. Код не нужен.',
+    en: 'Your friend gets a notification. The game starts when they accept. No code needed.',
+  );
+  String get noFriendsYet => _p(
+    uz: 'Hali do‘stlaringiz yo‘q. Do‘st qo‘shsangiz, shu yerdan bir bosishda chaqirasiz.',
+    ru: 'Друзей пока нет. Добавьте друга, и здесь его можно будет вызвать одним нажатием.',
+    en: 'No friends yet. Add one and you can challenge them here with one tap.',
+  );
   String get createGame =>
       _p(uz: 'O‘YIN YARATISH', ru: 'СОЗДАТЬ ИГРУ', en: 'CREATE A GAME');
   String get createGameDesc => _p(
@@ -244,20 +260,15 @@ class OnlineStrings {
       ru: 'Введите номер полностью, с +998.',
       en: 'Enter the full number with the country code.',
     ),
-    'invalid-verification-code' => _p(
-      uz: 'Kod noto‘g‘ri.',
-      ru: 'Неверный код.',
-      en: 'That code is wrong.',
-    ),
-    'session-expired' || 'code-expired' => _p(
-      uz: 'Kod eskirdi. Yangisini so‘rang.',
-      ru: 'Код устарел. Запросите новый.',
-      en: 'The code expired. Ask for a new one.',
+    'wrong-phone-or-password' => _p(
+      uz: 'Raqam yoki parol noto‘g‘ri.',
+      ru: 'Неверный номер или пароль.',
+      en: 'Wrong number or password.',
     ),
     'phone-taken' => _p(
-      uz: 'Bu raqam boshqa qurilmadagi akkauntga biriktirilgan.',
-      ru: 'Этот номер уже привязан к аккаунту на другом устройстве.',
-      en: 'This number belongs to an account on another device.',
+      uz: 'Bu raqam bilan akkaunt bor. Kirish bo‘limidan kiring.',
+      ru: 'Аккаунт с этим номером уже есть. Войдите.',
+      en: 'An account with this number exists. Log in instead.',
     ),
     'operation-not-allowed' || 'admin-restricted-operation' => _p(
       uz: 'Bu kirish usuli hali yoqilmagan.',
@@ -283,9 +294,14 @@ class OnlineStrings {
       en: 'That game has already started or was closed.',
     ),
     'bad-name' => _p(
-      uz: 'Ism 1 dan 24 tagacha belgidan iborat bo‘lsin.',
-      ru: 'Имя должно быть от 1 до 24 символов.',
-      en: 'The name must be 1 to 24 characters.',
+      uz: 'Ism 1 dan 24 tagacha belgidan iborat bo‘lsin, “/” belgisisiz.',
+      ru: 'Имя должно быть от 1 до 24 символов, без «/».',
+      en: 'The name must be 1 to 24 characters, without “/”.',
+    ),
+    'name-taken' => _p(
+      uz: 'Bu ism band. Boshqa ism tanlang.',
+      ru: 'Это имя занято. Выберите другое.',
+      en: 'That name is taken. Choose another one.',
     ),
     'network' || 'network-request-failed' => _p(
       uz: 'Internet aloqasini tekshiring.',
@@ -347,12 +363,6 @@ class OnlineStrings {
     en: 'Waiting for $name',
   );
 
-  /// Says that help exists for both players, not where it is.
-  String get helpForBoth => _p(
-    uz: 'Reytingli o‘yinlarda ikkala o‘yinchi uchun yashirin yordam bor.',
-    ru: 'В рейтинговых партиях есть скрытая подсказка для обоих игроков.',
-    en: 'Rated games have a hidden hint for both players.',
-  );
   String get rated => _p(uz: 'Reytingli', ru: 'На рейтинг', en: 'Rated');
   String get casual => _p(uz: 'Oddiy', ru: 'Товарищеская', en: 'Casual');
   String get searchingFor =>

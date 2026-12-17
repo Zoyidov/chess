@@ -191,7 +191,13 @@ class _PlayFriendScreenState extends State<PlayFriendScreen> {
     } else if (code != null) {
       online = [_waiting(code)];
     } else {
-      online = [_createCard(), const SizedBox(height: 12), _joinCard()];
+      online = [
+        const _FriendsCard(),
+        const SizedBox(height: 12),
+        _createCard(),
+        const SizedBox(height: 12),
+        _joinCard(),
+      ];
     }
 
     return Scaffold(
@@ -510,6 +516,163 @@ class _PlayFriendScreenState extends State<PlayFriendScreen> {
                 color: p.heroTextSecondary,
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Friends to challenge with one tap: the friend gets a notification and
+/// opens the game from it, no code needed.
+class _FriendsCard extends StatefulWidget {
+  const _FriendsCard();
+
+  @override
+  State<_FriendsCard> createState() => _FriendsCardState();
+}
+
+class _FriendsCardState extends State<_FriendsCard> {
+  Stream<List<FriendInfo>>? _friends;
+  String? _uid;
+  String? _sending;
+
+  OnlineStrings get o => context.strings.online;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final OnlineService svc = OnlineScope.of(context);
+    final String? uid = svc.user?.uid;
+    if (uid != _uid) {
+      _uid = uid;
+      _friends = uid == null ? null : svc.watchFriends();
+    }
+  }
+
+  Future<void> _challenge(FriendInfo f) async {
+    final ({TimeControl tc, bool rated})? pick = await showChallengeDialog(
+      context,
+      initial: const TimeControl(10),
+    );
+    if (pick == null || !mounted) return;
+    final NavigatorState nav = Navigator.of(context);
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    setState(() => _sending = f.uid);
+    try {
+      final String id = await context.online.challenge(
+        f.uid,
+        pick.tc,
+        rated: pick.rated,
+      );
+      messenger.showSnackBar(SnackBar(content: Text(o.challengeSent)));
+      nav.push(
+        MaterialPageRoute<void>(builder: (_) => OnlineMatchScreen(gameId: id)),
+      );
+    } on OnlineException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(o.error(e.code))));
+    } finally {
+      if (mounted) setState(() => _sending = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return BrutalistCard(
+      key: const ValueKey('friends-card'),
+      strongBorder: true,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            o.challengeFriend,
+            style: AppTypography.display(size: 22, color: p.textPrimary),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            o.callFriendDesc,
+            style: AppTypography.body(size: 12, color: p.textSecondary),
+          ),
+          const SizedBox(height: 10),
+          StreamBuilder<List<FriendInfo>>(
+            stream: _friends,
+            builder: (context, snap) {
+              final List<FriendInfo> friends =
+                  snap.data ?? const <FriendInfo>[];
+              if (friends.isEmpty) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (snap.hasData)
+                      Text(
+                        o.noFriendsYet,
+                        key: const ValueKey('no-friends-yet'),
+                        style: AppTypography.body(
+                          size: 12,
+                          color: p.textSecondary,
+                        ),
+                      ),
+                    const SizedBox(height: 8),
+                    BrutalistButton(
+                      key: const ValueKey('add-friend-from-play'),
+                      label: o.addFriend,
+                      outlined: true,
+                      showArrow: false,
+                      height: 42,
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const FriendsScreen(),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              }
+              return Column(
+                children: [
+                  for (final FriendInfo f in friends)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.person_outline,
+                            size: 18,
+                            color: p.textPrimary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              f.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.body(
+                                size: 13,
+                                weight: 600,
+                                color: p.textPrimary,
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 118,
+                            child: BrutalistButton(
+                              key: ValueKey('call-friend-${f.uid}'),
+                              label: o.challenge,
+                              showArrow: false,
+                              height: 36,
+                              onPressed: _sending == null
+                                  ? () => _challenge(f)
+                                  : null,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         ],
       ),

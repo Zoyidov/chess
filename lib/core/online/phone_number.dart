@@ -3,9 +3,25 @@ library;
 
 import 'package:flutter/services.dart';
 
-/// Phone sign-in asks for an SMS code only once this is true. Until then a
-/// number signs in without a code and the account stays on that device.
-const bool kPhoneSmsCode = false;
+/// A phone account signs in with its number and a password. Firebase has
+/// no such sign-in, so the number is stored as the account's email at this
+/// made-up domain (no mail is ever sent there). The email is unique, so one
+/// number belongs to one account.
+const String kPhoneEmailDomain = 'phone.jschess.app';
+
+/// Shortest password Firebase accepts.
+const int kMinPasswordLength = 6;
+
+/// The sign-in email for [digits] (`998...`).
+String phoneEmail(String digits) => '$digits@$kPhoneEmailDomain';
+
+/// The digits (`998...`) of a phone account's sign-in email, else null.
+String? phoneFromEmail(String? email) {
+  if (email == null) return null;
+  final String e = email.trim().toLowerCase();
+  if (!e.endsWith('@$kPhoneEmailDomain')) return null;
+  return uzPhoneDigits(e.substring(0, e.indexOf('@')));
+}
 
 /// The account (by phone) that may see the engine's best move during play.
 const String kBestMovePhone = '998912719555';

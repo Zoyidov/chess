@@ -15,12 +15,13 @@ U sizning `firebase login` hisobingiz bilan bazani yaratadi, qoidalar, indekslar
 Konsol → **Authentication → Sign-in method**:
 
 - **Google**: yoqing, qo'llab-quvvatlash emailini tanlang.
-- **Anonymous**: yoqing. Telefon raqam bilan kirish hozircha SMS kodsiz ishlaydi: qurilmaga anonim akkaunt ochiladi va raqam `phones/{raqam}` hujjatida shu akkauntga band qilinadi.
-- **Email/Password**: ilovada endi ishlatilmaydi, o'chirib qo'yishingiz mumkin.
-- **Phone** (keyinroq): SMS kodni yoqmoqchi bo'lsangiz, shu usulni yoqing va `lib/core/online/phone_number.dart` dagi `kPhoneSmsCode` ni `true` qiling.
+- **Email/Password**: **yoqing, bu majburiy.** Telefon raqam va parol bilan kirish shu usul ustida ishlaydi: raqam `998XXXXXXXXX@phone.jschess.app` ko'rinishidagi ichki login bo'lib saqlanadi, SMS yuborilmaydi. Shu usul yoqilmasa, ro'yxatdan o'tishda "Bu kirish usuli hali yoqilmagan" degan xato chiqadi.
+- **Anonymous**: yoqilgan holda qoldiring. Eski kodsiz telefon akkauntlari shunday ochilgan; ular ro'yxatdan o'tganda progressi yangi akkauntga o'tadi.
 - **Apple**: tez orada. Apple Developer hisobi kerak bo'ladi.
 
-Telefon akkaunti cheklovi: SMS tasdiqlash yo'q ekan, akkaunt faqat o'sha qurilmada yashaydi. Boshqa qurilmadan shu raqam bilan kirib bo'lmaydi, akkauntdan chiqilsa u o'chadi va raqam bo'shaydi.
+Bitta akkaunt bir vaqtda bitta qurilmada ishlaydi. Qaysi qurilma ekani `users/{uid}/private/session` hujjatida turadi; boshqa qurilmadan kirilsa, eski qurilma avtomatik chiqadi va push faqat yangi qurilmaga boradi. Parolni unutgan telefon akkauntini hozircha konsol → **Authentication → Users** dan o'chirib, qayta ro'yxatdan o'tish mumkin.
+
+Har bir ism faqat bitta akkauntga tegishli (katta-kichik harf farqi hisobga olinmaydi). Band ismlar `usernames/{kichik_harfdagi_ism}` hujjatlarida turadi va ism ro'yxatdan o'tishda hamda ism o'zgartirishda bitta tranzaksiyada tekshiriladi. Eski akkauntlar keyingi kirishda o'z ismini band qiladi.
 
 ## 3. Android: SHA kalitlari va yangi konfiguratsiya
 
@@ -51,7 +52,15 @@ To'lovli Apple Developer hisobi kerak (yiliga 99 AQSh dollari; bu Apple to'lovi,
 
 Bildirishnoma yuboradigan Cloud Functions faqat **Blaze** (ishlatganingizcha to'lash) tarifida ishlaydi. Karta ulash shart. Kichik ilova odatda bepul limit ichida qoladi, lekin limitdan oshsa pul yechiladi. Yoqqandan keyin **Budgets & alerts** da masalan 1 dollarlik byudjet ogohlantirishini qo'ying.
 
-Blaze'siz ham onlayn o'yin, reyting va do'stlar ishlaydi; faqat ilova yopiq bo'lganda push kelmaydi.
+Blaze'siz ham onlayn o'yin, reyting va do'stlar ishlaydi, ilova ochiq bo'lsa do'st chaqiruvi ekranda oyna bo'lib chiqadi. Faqat ilova yopiq bo'lganda push kelmaydi.
+
+Blaze yoqilgandan keyin funksiyalar va qoidalarni yuklang (har safar `functions/` yoki `firestore.rules` o'zgarganda):
+
+```bash
+firebase deploy --only functions,firestore:rules,firestore:indexes
+```
+
+Push ishlayotganini tekshirish: konsol → **Functions** ro'yxatida `onGameCreated`, `onGameUpdated`, `onFriendRequest` ko'rinishi kerak. Bitta telefondan do'stga chaqiruv yuboring, ikkinchi telefon qulflangan bo'lsa ham bildirishnoma kelishi kerak. Kelmasa, **Functions → Logs** da `Push failed` qatorini qidiring.
 
 ## 6. Keyinroq: do'kon havolalari va majburiy yangilanish
 

@@ -215,6 +215,9 @@ class PushNotifications {
         (t.type == PushType.turn || t.type == PushType.gameOver)) {
       return;
     }
+    // With the app open, the invite pops up on screen with Accept and
+    // Decline, so a banner on top would only say it twice.
+    if (t.type == PushType.invite) return;
     final RemoteNotification? n = msg.notification;
     if (n == null) return;
     final bool social =

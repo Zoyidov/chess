@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/app_runtime.dart';
 import 'core/feedback/game_feedback.dart';
 import 'core/notifications/push_notifications.dart';
+import 'core/online/device_id.dart';
 import 'core/online/firebase_online_service.dart';
 import 'core/online/online_service.dart';
 import 'core/online/progress_sync.dart';
@@ -17,6 +18,7 @@ import 'core/stats/game_history.dart';
 import 'core/theme/app_theme.dart';
 import 'core/update/app_update.dart';
 import 'core/update/update_dialog.dart';
+import 'features/online/account_watcher.dart';
 import 'features/online/friends_screen.dart';
 import 'features/online/online_lobby_screen.dart';
 import 'features/online/online_match_screen.dart';
@@ -43,7 +45,7 @@ Future<void> main() async {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
-    online = FirebaseOnlineService();
+    online = FirebaseOnlineService(deviceId: loadDeviceId(prefs));
     firebaseReady = true;
   } catch (e) {
     // No Firebase for this platform (Linux) or no config: play offline.
@@ -80,6 +82,8 @@ void openPushTarget(PushTarget target) {
     case PushType.gameOver:
     case PushType.invite:
       final String? id = target.gameId;
+      // The match screen has its own Accept and Decline: no pop-up as well.
+      if (id != null) AppRuntime.seenInvites.add(id);
       screen = id == null || id.isEmpty
           ? const OnlineLobbyScreen()
           : OnlineMatchScreen(gameId: id);
@@ -188,6 +192,8 @@ class _StrategicChessAppState extends State<StrategicChessApp> {
                   GlobalWidgetsLocalizations.delegate,
                   GlobalCupertinoLocalizations.delegate,
                 ],
+                builder: (context, child) =>
+                    AccountWatcher(child: child ?? const SizedBox.shrink()),
                 home: _startInShell ? const MainShell() : const SplashScreen(),
               );
             },

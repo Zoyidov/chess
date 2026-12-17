@@ -11,6 +11,7 @@ import '../../core/feedback/game_feedback.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/localization/online_strings.dart';
 import '../../core/online/online_match_controller.dart';
+import '../../core/online/online_game_logic.dart';
 import '../../core/online/online_models.dart';
 import '../../core/online/online_service.dart';
 import '../../core/state/app_settings.dart';
@@ -83,7 +84,6 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
   @override
   void dispose() {
     AppRuntime.visibleGameId = null;
-    _helpNoteTimer?.cancel();
     c.removeListener(_onChange);
     c.clockTick.removeListener(_onClock);
     if (_owns) c.dispose();
@@ -102,30 +102,10 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
 
   OnlineStrings get o => context.strings.online;
 
-  /// Null until this game is known to offer help; then whether this account
-  /// is being told about it now, in its first such game.
-  bool? _helpNote;
-
-  void _maybeShowHelpNote() {
-    if (_helpNote != null || !c.isActive || !(c.data?.help ?? false)) return;
-    final AppSettingsController settings = context.settings;
-    _helpNote = !settings.helpNoteSeen(c.myUid);
-    if (_helpNote!) {
-      // Counts as seen only when the board was on screen for a moment.
-      _helpNoteTimer = Timer(
-        const Duration(seconds: 4),
-        () => settings.markHelpNoteSeen(c.myUid),
-      );
-    }
-  }
-
-  Timer? _helpNoteTimer;
-
   void _onChange() {
     if (!mounted) return;
     setState(() {});
     if (c.loaded && !c.missing) {
-      _maybeShowHelpNote();
       _feedback.onGame(c.game, result: c.result);
       if (c.premove != _lastPremove) {
         _lastPremove = c.premove;
@@ -256,6 +236,9 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
     if (c.corrupt) return o.badMoveFromServer;
     switch (d.status) {
       case OnlineGameStatus.pending:
+        if (d.invitee == c.myUid) {
+          return o.challengeFrom(d.nameOf(d.sideOf(d.opponentOf(c.myUid))!));
+        }
         return o.waitingAccept;
       case OnlineGameStatus.aborted:
         return o.gameAborted;
@@ -277,6 +260,75 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
         final String turn = c.turn == c.mySide ? s.yourMove : o.opponentMove;
         return c.checkSquare != null ? '${s.checkLabel} $turn' : turn;
     }
+  }
+
+  bool _answering = false;
+
+  /// Accept or decline the invite this screen was opened for.
+  Future<void> _answerInvite(bool accept) async {
+    final OnlineGameData? d = c.data;
+    if (d == null || _answering) return;
+    setState(() => _answering = true);
+    final OnlineService svc = OnlineScope.read(context);
+    try {
+      if (accept) {
+        await svc.acceptChallenge(d);
+      } else {
+        await svc.declineChallenge(d);
+        if (mounted) Navigator.of(context).pop();
+      }
+    } on OnlineException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(o.error(e.code))));
+      }
+    } finally {
+      if (mounted) setState(() => _answering = false);
+    }
+  }
+
+  Widget _inviteBanner(BuildContext context) {
+    final OnlineGameData d = c.data!;
+    return BrutalistCard(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '${d.timeControl.key} · ${d.rated ? o.rated : o.casual}',
+            textAlign: TextAlign.center,
+            style: AppTypography.body(
+              size: 12,
+              weight: 700,
+              color: context.palette.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: BrutalistButton(
+                  key: const ValueKey('match-invite-decline'),
+                  label: o.decline,
+                  outlined: true,
+                  showArrow: false,
+                  onPressed: _answering ? null : () => _answerInvite(false),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: BrutalistButton(
+                  key: const ValueKey('match-invite-accept'),
+                  label: o.accept,
+                  showArrow: false,
+                  onPressed: _answering ? null : () => _answerInvite(true),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _drawBanner(BuildContext context) {
@@ -408,6 +460,11 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
                               _drawBanner(context),
                               const SizedBox(height: 10),
                             ],
+                            if (c.data?.status == OnlineGameStatus.pending &&
+                                c.data?.invitee == c.myUid) ...[
+                              _inviteBanner(context),
+                              const SizedBox(height: 10),
+                            ],
                             if (c.pendingPromotion != null)
                               PromotionPicker(
                                 side: c.mySide,
@@ -418,7 +475,7 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
                               SecretBestMoveArea(
                                 enabled: bestMoveAllowed,
                                 holdFor: rated
-                                    ? const Duration(seconds: 5)
+                                    ? kRatedHelpHold
                                     : kLongPressTimeout,
                                 onAsk: () {
                                   // Says the hold was long enough.
@@ -447,18 +504,6 @@ class _OnlineMatchScreenState extends State<OnlineMatchScreen> {
                                   ),
                                 ),
                               ),
-                            if (_helpNote == true && c.isActive) ...[
-                              const SizedBox(height: 6),
-                              Text(
-                                o.helpForBoth,
-                                key: const ValueKey('help-note'),
-                                textAlign: TextAlign.center,
-                                style: AppTypography.body(
-                                  size: 10,
-                                  color: p.textSecondary,
-                                ),
-                              ),
-                            ],
                             const SizedBox(height: 10),
                             CapturedPiecesCard(game: c.game, mySide: c.mySide),
                             if (c.data?.isOver ?? false) ...[

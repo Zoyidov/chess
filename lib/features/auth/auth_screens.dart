@@ -295,13 +295,20 @@ class _AppleComingSoon extends StatelessWidget {
   }
 }
 
-/// Sign-in with a phone number: +998 and nine digits. Until SMS codes are
-/// on ([kPhoneSmsCode]) the number signs in at once and the account stays
-/// on this device; after that the screen asks for the code.
+/// Phone number and password: a Log in tab and a Sign up tab. The account
+/// keeps its rating and progress after signing out, and one device at a time
+/// can be signed in to it.
 class PhoneSignInScreen extends StatefulWidget {
-  const PhoneSignInScreen({super.key, this.returnAfterSignIn = false});
+  const PhoneSignInScreen({
+    super.key,
+    this.returnAfterSignIn = false,
+    this.startWithSignUp = false,
+  });
 
   final bool returnAfterSignIn;
+
+  /// Opens on the Sign up tab.
+  final bool startWithSignUp;
 
   @override
   State<PhoneSignInScreen> createState() => _PhoneSignInScreenState();
@@ -310,8 +317,9 @@ class PhoneSignInScreen extends StatefulWidget {
 class _PhoneSignInScreenState extends State<PhoneSignInScreen>
     with _AuthFlow<PhoneSignInScreen> {
   final TextEditingController _phone = TextEditingController();
-  final TextEditingController _code = TextEditingController();
-  PhoneVerification? _verification;
+  final TextEditingController _password = TextEditingController();
+  final TextEditingController _name = TextEditingController();
+  late bool _signUp = widget.startWithSignUp;
 
   @override
   bool get returnAfterSignIn => widget.returnAfterSignIn;
@@ -320,13 +328,15 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen>
   void initState() {
     super.initState();
     _phone.addListener(_onType);
+    _password.addListener(_onType);
+    _name.addListener(_onType);
   }
 
   @override
   void dispose() {
-    _phone.removeListener(_onType);
     _phone.dispose();
-    _code.dispose();
+    _password.dispose();
+    _name.dispose();
     super.dispose();
   }
 
@@ -335,40 +345,50 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen>
   /// `998XXXXXXXXX`, or null until nine digits are typed.
   String? get _digits => uzPhoneDigits(_phone.text);
 
+  bool get _ready =>
+      _digits != null &&
+      _password.text.isNotEmpty &&
+      (!_signUp || _name.text.trim().isNotEmpty);
+
   Future<void> _submit() async {
+    final OnlineStrings o = context.strings.online;
     final String? d = _digits;
     if (d == null) {
-      toast(context.strings.online.error('invalid-phone-number'));
+      toast(o.error('invalid-phone-number'));
       return;
     }
-    if (!kPhoneSmsCode) {
-      await signInWith((svc) => svc.signInWithPhoneNumber('+$d'));
+    if (_signUp && _password.text.length < kMinPasswordLength) {
+      toast(o.error('weak-password'));
       return;
     }
-    PhoneVerification? v;
-    final bool ok = await run((svc) async {
-      v = await svc.startPhoneSignIn('+$d');
-    });
-    if (!ok || !mounted) return;
-    if (v!.completed) {
-      done();
-      return;
+    final String password = _password.text;
+    if (_signUp) {
+      final String name = _name.text.trim();
+      await signInWith((svc) => svc.signUpWithPhone(name, '+$d', password));
+    } else {
+      await signInWith((svc) => svc.signInWithPhone('+$d', password));
     }
-    setState(() => _verification = v);
-    toast(context.strings.online.codeSentTo(formatUzPhone(d)));
   }
 
-  Future<void> _confirm() async {
-    final PhoneVerification? v = _verification;
-    if (v == null) return;
-    if (await run((_) => v.confirm(_code.text))) done();
+  void _switchMode() => setState(() => _signUp = !_signUp);
+
+  Widget _label(String text) {
+    final p = context.palette;
+    return Text(
+      text,
+      style: AppTypography.body(
+        size: 10,
+        weight: 700,
+        letterSpacing: 1.0,
+        color: p.textPrimary,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final o = context.strings.online;
-    final bool ready = _digits != null;
     return Scaffold(
       backgroundColor: p.background,
       body: SafeArea(
@@ -388,84 +408,93 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen>
                         color: p.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 12),
+                    _ModeTabs(
+                      signUp: _signUp,
+                      onChanged: busy
+                          ? null
+                          : (bool v) => setState(() => _signUp = v),
+                    ),
+                    const SizedBox(height: 12),
                     Text(
-                      kPhoneSmsCode ? o.phoneSubtitle : o.phoneSubtitleNoCode,
+                      _signUp ? o.phoneSignUpSubtitle : o.phoneLoginSubtitle,
                       style: AppTypography.body(
                         size: 12.5,
                         color: p.textSecondary,
                       ),
                     ),
                     const SizedBox(height: 18),
-                    Text(
-                      o.phoneLabel,
-                      style: AppTypography.body(
-                        size: 10,
-                        weight: 700,
-                        letterSpacing: 1.0,
-                        color: p.textPrimary,
+                    if (_signUp) ...[
+                      BrutalistTextField(
+                        key: const ValueKey('name-field'),
+                        label: o.nameLabel,
+                        hint: o.nameHint,
+                        controller: _name,
                       ),
-                    ),
+                      const SizedBox(height: 14),
+                    ],
+                    _label(o.phoneLabel),
                     const SizedBox(height: 6),
                     _PhoneField(
                       controller: _phone,
-                      enabled: !busy && _verification == null,
-                      onSubmitted: ready && !busy ? _submit : null,
+                      enabled: !busy,
+                      autofocus: !_signUp,
+                      onSubmitted: null,
                     ),
                     const SizedBox(height: 14),
-                    if (_verification == null)
-                      BrutalistButton(
-                        key: const ValueKey('phone-continue'),
-                        label: kPhoneSmsCode ? o.sendCode : o.phoneSignInButton,
-                        onPressed: busy || !ready ? null : _submit,
-                      )
-                    else ...[
-                      BrutalistTextField(
-                        key: const ValueKey('code-field'),
-                        label: o.codeLabel,
-                        hint: o.codeHint,
-                        controller: _code,
-                        keyboardType: TextInputType.number,
+                    BrutalistTextField(
+                      key: const ValueKey('password-field'),
+                      label: o.passwordLabel,
+                      hint: o.passwordHint,
+                      controller: _password,
+                      obscureText: true,
+                    ),
+                    const SizedBox(height: 16),
+                    BrutalistButton(
+                      key: const ValueKey('phone-continue'),
+                      label: _signUp
+                          ? o.phoneSignUpButton
+                          : o.phoneSignInButton,
+                      onPressed: busy || !_ready ? null : _submit,
+                    ),
+                    TextButton(
+                      key: const ValueKey('phone-switch-mode'),
+                      onPressed: busy ? null : _switchMode,
+                      child: Text(
+                        _signUp ? o.haveAccount : o.noAccountYet,
+                        style: AppTypography.body(
+                          size: 12,
+                          weight: 700,
+                          color: p.textPrimary,
+                        ),
                       ),
-                      const SizedBox(height: 14),
-                      BrutalistButton(
-                        key: const ValueKey('confirm-code'),
-                        label: o.confirmCode,
-                        onPressed: busy ? null : _confirm,
-                      ),
-                      TextButton(
-                        onPressed: busy ? null : _submit,
-                        child: Text(o.sendCode),
-                      ),
-                    ],
+                    ),
                     if (busy) ...[
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 8),
                       const Center(child: CircularProgressIndicator()),
                     ],
-                    if (!kPhoneSmsCode) ...[
-                      const SizedBox(height: 18),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.info_outline,
-                            size: 15,
-                            color: p.textSecondary,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              o.phoneDeviceNote,
-                              key: const ValueKey('phone-device-note'),
-                              style: AppTypography.body(
-                                size: 11.5,
-                                color: p.textSecondary,
-                              ),
+                    const SizedBox(height: 14),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          size: 15,
+                          color: p.textSecondary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            o.oneDeviceNote,
+                            key: const ValueKey('one-device-note'),
+                            style: AppTypography.body(
+                              size: 11.5,
+                              color: p.textSecondary,
                             ),
                           ),
-                        ],
-                      ),
-                    ],
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -477,16 +506,71 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen>
   }
 }
 
+/// Log in | Sign up switch.
+class _ModeTabs extends StatelessWidget {
+  const _ModeTabs({required this.signUp, required this.onChanged});
+
+  final bool signUp;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final o = context.strings.online;
+    Widget tab(String label, bool value, Key key) {
+      final bool on = signUp == value;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: on,
+          child: InkWell(
+            key: key,
+            onTap: onChanged == null ? null : () => onChanged!(value),
+            child: Container(
+              height: 40,
+              alignment: Alignment.center,
+              color: on ? p.invertedFill : Colors.transparent,
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.body(
+                  size: 11,
+                  weight: 700,
+                  letterSpacing: 0.8,
+                  color: on ? p.invertedText : p.textPrimary,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      decoration: BoxDecoration(border: Border.all(color: p.strongBorder)),
+      child: Row(
+        children: [
+          tab(o.loginTab, false, const ValueKey('tab-login')),
+          tab(o.signUpTab, true, const ValueKey('tab-signup')),
+        ],
+      ),
+    );
+  }
+}
+
 /// `+998` and a field that takes nine digits as `## ### ## ##`.
 class _PhoneField extends StatelessWidget {
   const _PhoneField({
     required this.controller,
     required this.enabled,
     required this.onSubmitted,
+    this.autofocus = true,
   });
 
   final TextEditingController controller;
   final bool enabled;
+  final bool autofocus;
   final VoidCallback? onSubmitted;
 
   @override
@@ -518,9 +602,9 @@ class _PhoneField extends StatelessWidget {
               key: const ValueKey('phone-field'),
               controller: controller,
               enabled: enabled,
-              autofocus: true,
+              autofocus: autofocus,
               keyboardType: TextInputType.phone,
-              textInputAction: TextInputAction.done,
+              textInputAction: TextInputAction.next,
               inputFormatters: const <TextInputFormatter>[UzPhoneFormatter()],
               onSubmitted: (_) => onSubmitted?.call(),
               style: big,

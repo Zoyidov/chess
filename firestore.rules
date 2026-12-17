@@ -25,6 +25,15 @@ service cloud.firestore {
       return n is string && n.size() > 0 && n.size() <= 24;
     }
 
+    // A player's name is theirs alone, whatever its case: usernames/{lower}
+    // holds the uid of the one account that uses it.
+    function nameIsMine(uid, lower) {
+      return lower is string
+        && !lower.matches('.*/.*')
+        && existsAfter(/databases/$(database)/documents/usernames/$(lower))
+        && getAfter(/databases/$(database)/documents/usernames/$(lower)).data.uid == uid;
+    }
+
     function optString(v) {
       return v == null || v is string;
     }
@@ -42,6 +51,7 @@ service cloud.firestore {
         && nameOk(request.resource.data.displayName)
         && request.resource.data.displayNameLower
              == request.resource.data.displayName.lower()
+        && nameIsMine(uid, request.resource.data.displayNameLower)
         && request.resource.data.rating == 1200
         && request.resource.data.gamesPlayed == 0
         && request.resource.data.wins == 0
@@ -64,6 +74,8 @@ service cloud.firestore {
           && nameOk(request.resource.data.displayName)
           && request.resource.data.displayNameLower
                == request.resource.data.displayName.lower()
+          && (request.resource.data.displayNameLower == resource.data.get('displayNameLower', '')
+              || nameIsMine(uid, request.resource.data.displayNameLower))
           && optString(request.resource.data.photoUrl);
       }
 
@@ -111,7 +123,8 @@ service cloud.firestore {
       match /devices/{token} {
         allow read, delete: if isUser(uid);
         allow create, update: if isUser(uid)
-          && request.resource.data.keys().hasOnly(['token', 'platform', 'locale', 'updatedAt'])
+          && request.resource.data.keys().hasOnly(['token', 'platform', 'locale', 'updatedAt', 'device'])
+          && request.resource.data.get('device', '') is string
           && request.resource.data.locale in ['uz', 'ru', 'en']
           && request.resource.data.token == token
           && request.resource.data.updatedAt == request.time;
@@ -157,20 +170,25 @@ service cloud.firestore {
 
     // ------------------------------------------------------ phone numbers
     //
-    // Until SMS codes are on, a phone number signs in without a code: the
-    // device gets an anonymous account and reserves the number here, first
-    // come first served. Only the holder can read or free it, so nobody can
-    // look up who holds a number, and nobody can take a held one.
+    // One account per name, case ignored. A name is claimed together with
+    // the profile that uses it, freed by its owner, and never taken over.
+    match /usernames/{name} {
+      // Sign-up checks a name before the account exists.
+      allow get: if true;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+             .data.displayNameLower == name;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
 
+    // Numbers held by the old code-less phone sign-in. Nothing new is
+    // written here: phone accounts now sign in with a password. The holder
+    // can still read and free an old entry.
     match /phones/{num} {
       allow read: if signedIn()
         && (resource == null || resource.data.uid == request.auth.uid);
-      allow create: if signedIn()
-        && request.auth.token.firebase.sign_in_provider == 'anonymous'
-        && num.matches('^998[1-9][0-9]{8}$')
-        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.createdAt == request.time;
       allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
 
@@ -301,10 +319,8 @@ service cloud.firestore {
             'status', 'createdBy', 'invitee', 'moves', 'whiteMs', 'blackMs',
             'lastMoveAt', 'drawOffer', 'result', 'reason', 'winner', 'rated',
             'deltas', 'ratingDone', 'createdAt', 'finishedAt', 'room', 'help'])
-          // Best move help: rated, and open to both players or to neither.
-          && (!('help' in d) || (d.help == true && d.rated == true
-              && white.get('helpReady', false) == true
-              && black.get('helpReady', false) == true))
+          // Best move help: rated games only, for both players.
+          && (!('help' in d) || (d.help == true && d.rated == true))
           && d.createdBy == me
           && (d.white == me || d.black == me)
           && d.white != d.black

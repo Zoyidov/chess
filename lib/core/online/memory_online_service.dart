@@ -5,6 +5,7 @@ import 'online_game_logic.dart';
 import 'online_models.dart';
 import 'online_service.dart';
 import 'phone_number.dart';
+import 'username.dart';
 
 /// A shared in-memory "server" for tests and previews. Several
 /// [MemoryOnlineService]s can use one backend to play each other.
@@ -25,8 +26,20 @@ class MemoryOnlineBackend {
   final Map<String, Set<String>> devices = {};
   final Map<String, String> passwords = {};
 
-  /// Reserved phone numbers (`998...`) and the account holding each.
-  final Map<String, String> phones = {};
+  /// The one device each account is signed in on.
+  final Map<String, String> sessions = {};
+
+  /// Name, lower case, to the one account that uses it.
+  final Map<String, String> usernames = {};
+
+  /// Whether [name] is free for [uid].
+  bool nameFree(String name, String? uid) {
+    final String? key = usernameKey(name);
+    if (key == null) return false;
+    final String? owner = usernames[key];
+    return owner == null || owner == uid;
+  }
+
   int _ids = 0;
 
   final StreamController<void> _changes = StreamController<void>.broadcast(
@@ -84,6 +97,8 @@ class MemoryOnlineBackend {
       'lastSeen': now(),
       'helpReady': helpReady,
     };
+    final String? key = usernameKey(name);
+    if (key != null) usernames.putIfAbsent(key, () => uid);
     changed();
     return profile(uid)!;
   }
@@ -91,19 +106,45 @@ class MemoryOnlineBackend {
 
 /// [OnlineService] backed by a [MemoryOnlineBackend].
 class MemoryOnlineService extends OnlineService {
-  MemoryOnlineService(this.backend, {String? signedInAs}) {
+  MemoryOnlineService(this.backend, {String? signedInAs, String? deviceId})
+    : deviceId = deviceId ?? 'd${_devices++}' {
     if (signedInAs != null) _signIn(signedInAs);
-    _sub = backend.changes.listen((_) => notifyListeners());
+    _sub = backend.changes.listen((_) => _onBackend());
   }
 
+  static int _devices = 0;
+
   final MemoryOnlineBackend backend;
+
+  /// This "device" (see [OnlineService.signedOutElsewhere]).
+  final String deviceId;
   late final StreamSubscription<void> _sub;
   OnlineUser? _user;
 
-  /// Digits of this account's phone number (`998...`), and whether an SMS
-  /// code proved it.
+  /// Digits of this account's phone number (`998...`).
   String? _phone;
-  bool _phoneVerified = false;
+  bool _signedOutElsewhere = false;
+
+  void _onBackend() {
+    final String? uid = _user?.uid;
+    if (uid != null &&
+        backend.sessions[uid] != null &&
+        backend.sessions[uid] != deviceId) {
+      _user = null;
+      _phone = null;
+      _signedOutElsewhere = true;
+    }
+    notifyListeners();
+  }
+
+  @override
+  bool get signedOutElsewhere => _signedOutElsewhere;
+
+  @override
+  void acknowledgeSignedOutElsewhere() {
+    _signedOutElsewhere = false;
+    notifyListeners();
+  }
 
   @override
   bool get isAvailable => true;
@@ -125,17 +166,16 @@ class MemoryOnlineService extends OnlineService {
 
   void _signIn(String uid, {String? name, String? phone}) {
     if (backend.users[uid] == null) backend.addPlayer(uid, name ?? uid);
+    _phone = phone;
     _user = OnlineUser(
       uid: uid,
       displayName: backend.profile(uid)!.displayName,
       phone: phone == null ? null : formatUzPhone(phone),
     );
-    notifyListeners();
+    // This device takes the account; another one signed in is signed out.
+    backend.sessions[uid] = deviceId;
+    backend.changed();
   }
-
-  @override
-  bool get signOutDeletesAccount =>
-      _user != null && _phone != null && !_phoneVerified;
 
   @override
   bool get canSeeBestMove => _user != null && _phone == kBestMovePhone;
@@ -170,6 +210,9 @@ class MemoryOnlineService extends OnlineService {
       throw const OnlineException('email-already-in-use');
     }
     if (password.length < 6) throw const OnlineException('weak-password');
+    if (name.trim().isNotEmpty && !backend.nameFree(name, uid)) {
+      throw const OnlineException('name-taken');
+    }
     backend.passwords[uid] = password;
     _signIn(uid, name: name);
   }
@@ -182,58 +225,73 @@ class MemoryOnlineService extends OnlineService {
   Future<void> signInWithApple() async => _signIn('apple', name: 'Apple');
 
   @override
-  Future<PhoneVerification> startPhoneSignIn(String phone) async =>
-      _MemoryPhone(this, phone);
-
-  @override
-  Future<void> signInWithPhoneNumber(String phoneNumber) async {
-    final String? digits = uzPhoneDigits(phoneNumber);
+  Future<void> signInWithPhone(String phone, String password) async {
+    final String? digits = uzPhoneDigits(phone);
     if (digits == null) throw const OnlineException('invalid-phone-number');
-    final String? owner = backend.phones[digits];
     final String uid = 'p:$digits';
-    if (owner != null && owner != _user?.uid) {
-      throw const OnlineException('phone-taken');
+    if (backend.passwords[uid] == null || backend.passwords[uid] != password) {
+      throw const OnlineException('wrong-phone-or-password');
     }
-    backend.phones[digits] = uid;
-    _phone = digits;
-    _phoneVerified = false;
-    _signIn(
-      uid,
-      name: 'Player ${digits.substring(digits.length - 4)}',
-      phone: digits,
-    );
+    _signIn(uid, phone: digits);
   }
 
-  void _forgetPhone() {
-    final String? d = _phone;
-    if (d != null && backend.phones[d] == _user?.uid) backend.phones.remove(d);
-    _phone = null;
-    _phoneVerified = false;
+  @override
+  Future<void> signUpWithPhone(
+    String name,
+    String phone,
+    String password,
+  ) async {
+    final String? digits = uzPhoneDigits(phone);
+    if (digits == null) throw const OnlineException('invalid-phone-number');
+    if (usernameKey(name) == null) throw const OnlineException('bad-name');
+    final String uid = 'p:$digits';
+    if (backend.passwords[uid] != null) {
+      throw const OnlineException('phone-taken');
+    }
+    if (password.length < kMinPasswordLength) {
+      throw const OnlineException('weak-password');
+    }
+    if (!backend.nameFree(name, uid)) throw const OnlineException('name-taken');
+    backend.passwords[uid] = password;
+    _signIn(uid, name: name.trim(), phone: digits);
   }
 
   @override
   Future<void> signOut() async {
     await cancelMatchmaking();
-    if (signOutDeletesAccount) {
-      await deleteAccount();
-      return;
+    final String? uid = _user?.uid;
+    if (uid != null && backend.sessions[uid] == deviceId) {
+      backend.sessions.remove(uid);
     }
     _phone = null;
-    _phoneVerified = false;
     _user = null;
     notifyListeners();
   }
 
   @override
   Future<void> updateDisplayName(String name) async {
-    backend.users[_uid]!['displayName'] = name.trim();
+    final String uid = _uid;
+    final String? key = usernameKey(name);
+    if (key == null) throw const OnlineException('bad-name');
+    if (!backend.nameFree(name, uid)) throw const OnlineException('name-taken');
+    final String? oldKey = usernameKey(
+      backend.users[uid]!['displayName'] as String? ?? '',
+    );
+    if (oldKey != null && oldKey != key && backend.usernames[oldKey] == uid) {
+      backend.usernames.remove(oldKey);
+    }
+    backend.usernames[key] = uid;
+    backend.users[uid]!['displayName'] = name.trim();
     backend.changed();
   }
 
   @override
   Future<void> deleteAccount() async {
     final String uid = _uid;
-    _forgetPhone();
+    _phone = null;
+    backend.passwords.remove(uid);
+    backend.sessions.remove(uid);
+    backend.usernames.removeWhere((_, owner) => owner == uid);
     backend.users.remove(uid);
     _user = null;
     backend.changed();
@@ -587,30 +645,5 @@ class MemoryOnlineService extends OnlineService {
     _sub.cancel();
     _queueSub?.cancel();
     super.dispose();
-  }
-}
-
-class _MemoryPhone implements PhoneVerification {
-  _MemoryPhone(this.service, this.phone);
-
-  final MemoryOnlineService service;
-  final String phone;
-
-  @override
-  bool get completed => false;
-
-  @override
-  Future<void> confirm(String smsCode) async {
-    if (smsCode != '123456') {
-      throw const OnlineException('invalid-verification-code');
-    }
-    final String digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
-    service._phone = digits;
-    service._phoneVerified = true;
-    service._signIn(
-      'p:$digits',
-      name: 'Player ${digits.substring(digits.length - 4)}',
-      phone: digits,
-    );
   }
 }

@@ -18,14 +18,6 @@ class OnlineException implements Exception {
       'OnlineException($code${detail == null ? '' : ': $detail'})';
 }
 
-/// A phone sign-in waiting for the SMS code.
-abstract class PhoneVerification {
-  /// True when Android read the SMS by itself and the user is signed in.
-  bool get completed;
-
-  Future<void> confirm(String smsCode);
-}
-
 /// Everything the app does with the server: accounts, online games,
 /// friends, ratings and progress. [isAvailable] is false when Firebase is
 /// not set up, and the app then works offline (AI, local games, lessons).
@@ -53,22 +45,25 @@ abstract class OnlineService extends ChangeNotifier {
   Future<void> signInWithGoogle();
   Future<void> signInWithApple();
 
-  /// Sends an SMS code to [phoneNumber] (international format, +998...).
-  Future<PhoneVerification> startPhoneSignIn(String phoneNumber);
+  /// Signs in to the account of [phone] (+998...) with its password.
+  /// Throws `wrong-phone-or-password`.
+  Future<void> signInWithPhone(String phone, String password);
 
-  /// Signs in with a phone number and no SMS code (see `kPhoneSmsCode`).
-  /// The number is reserved for this account, and the account stays on this
-  /// device: another device can't sign in with the same number. Throws
-  /// `phone-taken` when another account holds the number.
-  Future<void> signInWithPhoneNumber(String phoneNumber);
+  /// Makes an account for [phone] (+998...) with [password]. Throws
+  /// `phone-taken` when the number already has an account, and
+  /// `weak-password` for a password under six characters.
+  Future<void> signUpWithPhone(String name, String phone, String password);
 
-  /// True for an account kept on this device only (a phone number with no
-  /// SMS check): signing out removes it for good and frees the number.
-  bool get signOutDeletesAccount => false;
+  /// An account is signed in on one device at a time. True once another
+  /// device signed in to it and this device was signed out because of
+  /// that; [acknowledgeSignedOutElsewhere] clears it after the player
+  /// has been told.
+  bool get signedOutElsewhere => false;
+  void acknowledgeSignedOutElsewhere() {}
 
   /// This account may see the engine's best move in unrated games. Decided
-  /// from data the server keeps (the reserved or verified phone number),
-  /// not from anything the player can type.
+  /// from the account's phone number as the server keeps it, not from
+  /// anything the player can type.
   bool get canSeeBestMove => false;
 
   Future<void> signOut();
@@ -177,9 +172,9 @@ class OfflineOnlineService extends OnlineService {
   @override
   Future<void> signInWithApple() async => _no();
   @override
-  Future<PhoneVerification> startPhoneSignIn(String phone) async => _no();
+  Future<void> signInWithPhone(String phone, String password) async => _no();
   @override
-  Future<void> signInWithPhoneNumber(String phone) async => _no();
+  Future<void> signUpWithPhone(String n, String phone, String p) async => _no();
   @override
   Future<void> signOut() async {}
   @override
