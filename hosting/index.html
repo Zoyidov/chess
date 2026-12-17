@@ -29,11 +29,14 @@
 (function () {
   var t = {
     uz: { game: "Do‘stingiz sizni o‘yinga chaqiryapti.", player: "Bu o‘yinchining kodi. Ilovada uni kuzatishingiz mumkin.", open: "Ilovada ochish",
-          hint: "Ilova ochilmasa, JS Chess’da «Do‘st bilan» bo‘limiga kirib shu kodni yozing.", bad: "Havola noto‘g‘ri." },
+          hint: "Ilova ochilmasa, JS Chess’da «Do‘st bilan» bo‘limiga kirib shu kodni yozing.", bad: "Havola noto‘g‘ri.",
+          home: "Do‘stlar bilan onlayn shaxmat o‘ynash ilovasi.", privacy: "Maxfiylik siyosati" },
     ru: { game: "Друг приглашает вас на партию.", player: "Это код игрока. В приложении на него можно подписаться.", open: "Открыть в приложении",
-          hint: "Если приложение не открылось, зайдите в JS Chess в раздел «С другом» и введите этот код.", bad: "Неверная ссылка." },
+          hint: "Если приложение не открылось, зайдите в JS Chess в раздел «С другом» и введите этот код.", bad: "Неверная ссылка.",
+          home: "Приложение для онлайн-шахмат с друзьями.", privacy: "Политика конфиденциальности" },
     en: { game: "A friend is inviting you to a game.", player: "This is a player’s code. You can follow them in the app.", open: "Open in the app",
-          hint: "If the app doesn’t open, go to “With a friend” in JS Chess and enter this code.", bad: "This link isn’t valid." }
+          hint: "If the app doesn’t open, go to “With a friend” in JS Chess and enter this code.", bad: "This link isn’t valid.",
+          home: "An app for playing chess online with friends.", privacy: "Privacy Policy" }
   };
   var lang = (navigator.language || "uz").slice(0, 2);
   var s = t[lang] || t.uz;
@@ -42,7 +45,23 @@
   var lead = document.getElementById("lead");
   var btn = document.getElementById("open");
   document.getElementById("hint").textContent = s.hint;
-  if (!m) { lead.textContent = s.bad; btn.style.display = "none"; return; }
+  if (!m) {
+    // Only a /join or /u address with a broken code is a bad link; any other
+    // page (the bare site, or a page not deployed yet) shows the app's name.
+    var invite = /^\/(join|u)(\/|$)/.test(location.pathname);
+    lead.textContent = invite ? s.bad : s.home;
+    btn.style.display = "none";
+    if (!invite) {
+      document.getElementById("code").style.display = "none";
+      var hint = document.getElementById("hint");
+      hint.textContent = "";
+      var a = document.createElement("a");
+      a.href = "/privacy";
+      a.textContent = s.privacy;
+      hint.appendChild(a);
+    }
+    return;
+  }
   var kind = m[1], code = m[2].toUpperCase();
   document.getElementById("code").textContent = code;
   lead.textContent = kind === "join" ? s.game : s.player;
