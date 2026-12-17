@@ -743,19 +743,6 @@ class _ChessBoardWidgetState extends State<ChessBoardWidget>
           ),
         ),
       ),
-      if (widget.showCoordinates)
-        IgnorePointer(
-          child: RepaintBoundary(
-            child: CustomPaint(
-              key: const ValueKey('board-ranks'),
-              size: Size.square(size),
-              painter: _CoordinatesPainter(
-                theme: widget.boardTheme,
-                flipped: widget.flipped,
-              ),
-            ),
-          ),
-        ),
       if (widget.checkSquare != null)
         Positioned.fromRect(
           rect: _origin(widget.checkSquare!, cell) & Size.square(cell),
@@ -861,6 +848,20 @@ class _ChessBoardWidgetState extends State<ChessBoardWidget>
               ],
             );
           },
+        ),
+      // Above the pieces, so a piece on an edge square can't hide them.
+      if (widget.showCoordinates)
+        IgnorePointer(
+          child: RepaintBoundary(
+            child: CustomPaint(
+              key: const ValueKey('board-ranks'),
+              size: Size.square(size),
+              painter: _CoordinatesPainter(
+                theme: widget.boardTheme,
+                flipped: widget.flipped,
+              ),
+            ),
+          ),
         ),
       if (widget.lastMoveQuality != null &&
           widget.lastMoveTo != null &&
@@ -1007,61 +1008,125 @@ class _FallingKing extends StatelessWidget {
 
 /// A single board piece at any size, e.g. in the list of captured pieces.
 class ChessPieceIcon extends StatelessWidget {
-  const ChessPieceIcon({super.key, required this.piece, this.size = 24});
+  const ChessPieceIcon({
+    super.key,
+    required this.piece,
+    this.size = 24,
+    this.pieceSet,
+  });
 
   final BoardPiece piece;
   final double size;
 
+  /// The set to draw with; null follows the settings.
+  final PieceSetType? pieceSet;
+
   @override
   Widget build(BuildContext context) => SizedBox.square(
     dimension: size,
-    child: _PieceView(piece: piece),
+    child: _PieceView(piece: piece, pieceSet: pieceSet),
   );
 }
 
 class _PieceView extends StatelessWidget {
-  const _PieceView({required this.piece});
+  const _PieceView({required this.piece, this.pieceSet});
   final BoardPiece piece;
+  final PieceSetType? pieceSet;
 
   @override
   Widget build(BuildContext context) {
+    final String? folder =
+        (pieceSet ?? AppSettingsScope.maybeOf(context)?.pieceSet)?.folder;
     return RepaintBoundary(
       child: Padding(
         padding: const EdgeInsets.all(0.5),
-        child: CustomPaint(
-          size: Size.infinite,
-          painter: _Board2DPiecePainter(type: piece.type, side: piece.side),
-        ),
+        child: folder == null
+            ? CustomPaint(
+                size: Size.infinite,
+                painter: _Board2DPiecePainter(
+                  type: piece.type,
+                  side: piece.side,
+                ),
+              )
+            : SizedBox.expand(
+                child: Image.asset(
+                  pieceAsset(folder, piece.type, piece.side),
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.medium,
+                  gaplessPlayback: true,
+                ),
+              ),
       ),
     );
   }
 }
 
-/// File letters and rank numbers drawn in the corners of the edge squares,
-/// each in the colour of the opposite square so it stays readable.
+/// The picture of a piece in a piece set folder, e.g. assets/pieces/fantasy/wN.png.
+String pieceAsset(String folder, ChessPieceType type, PieceSide side) {
+  final String letter = switch (type) {
+    ChessPieceType.king => 'K',
+    ChessPieceType.queen => 'Q',
+    ChessPieceType.rook => 'R',
+    ChessPieceType.bishop => 'B',
+    ChessPieceType.knight => 'N',
+    ChessPieceType.pawn => 'P',
+  };
+  return 'assets/pieces/$folder/${side == PieceSide.white ? 'w' : 'b'}$letter.png';
+}
+
+/// File letters and rank numbers drawn in the corners of the edge squares.
+///
+/// Each label takes the other square colour when that reads well, and black
+/// or white otherwise, so it stays readable on every board theme.
 class _CoordinatesPainter extends CustomPainter {
   _CoordinatesPainter({required this.theme, required this.flipped});
 
   final BoardThemeType theme;
   final bool flipped;
 
+  static double _contrast(Color a, Color b) {
+    final double la = a.computeLuminance();
+    final double lb = b.computeLuminance();
+    return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+  }
+
+  /// The colour of a label written on [square], the other square being [other].
+  static Color labelOn(Color square, Color other) {
+    if (_contrast(square, other) >= 3) return other;
+    const Color black = Color(0xFF1A1A1A);
+    const Color white = Color(0xFFFFFFFF);
+    return _contrast(square, black) >= _contrast(square, white) ? black : white;
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final double cell = size.width / 8;
     if (cell <= 0) return;
     final (Color light, Color dark) = theme.colors;
-    final double font = (cell * 0.2).clamp(7.0, 14.0);
+    final Color onLight = labelOn(light, dark);
+    final Color onDark = labelOn(dark, light);
+    final double font = (cell * 0.22).clamp(8.0, 15.0);
     const List<String> files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
     void label(String text, Color color, Offset at, {bool alignEnd = false}) {
+      final bool darkText = color.computeLuminance() < 0.4;
       final TextPainter tp = TextPainter(
         text: TextSpan(
           text: text,
           style: TextStyle(
             fontSize: font,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w800,
             color: color,
             height: 1,
+            // A thin halo keeps the label readable over a piece's edge.
+            shadows: <Shadow>[
+              Shadow(
+                color: darkText
+                    ? const Color(0x99FFFFFF)
+                    : const Color(0x99000000),
+                blurRadius: 2,
+              ),
+            ],
           ),
         ),
         textDirection: TextDirection.ltr,
@@ -1069,13 +1134,13 @@ class _CoordinatesPainter extends CustomPainter {
       tp.paint(canvas, alignEnd ? at - Offset(tp.width, tp.height) : at);
     }
 
-    final double pad = math.max(1.5, cell * 0.05);
+    final double pad = math.max(2, cell * 0.06);
     for (int row = 0; row < 8; row++) {
       // The left column: row 0 is a light square at the top-left corner.
       final bool lightSquare = row.isEven;
       label(
         '${flipped ? row + 1 : 8 - row}',
-        lightSquare ? dark : light,
+        lightSquare ? onLight : onDark,
         Offset(pad, row * cell + pad),
       );
     }
@@ -1084,7 +1149,7 @@ class _CoordinatesPainter extends CustomPainter {
       final bool lightSquare = (7 + col).isEven;
       label(
         files[flipped ? 7 - col : col],
-        lightSquare ? dark : light,
+        lightSquare ? onLight : onDark,
         Offset((col + 1) * cell - pad, size.height - pad),
         alignEnd: true,
       );
@@ -1094,6 +1159,16 @@ class _CoordinatesPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _CoordinatesPainter oldDelegate) =>
       oldDelegate.theme != theme || oldDelegate.flipped != flipped;
+}
+
+/// The label colours [_CoordinatesPainter] uses, for tests.
+@visibleForTesting
+(Color onLight, Color onDark) coordinateColors(BoardThemeType theme) {
+  final (Color light, Color dark) = theme.colors;
+  return (
+    _CoordinatesPainter.labelOn(light, dark),
+    _CoordinatesPainter.labelOn(dark, light),
+  );
 }
 
 /// Static wooden or polished surface of the board. It never changes during a

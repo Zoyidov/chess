@@ -1147,6 +1147,9 @@ class AppStrings {
       _pick(uz: 'Tebranish', ru: 'Вибрация', en: 'Vibration');
   String get boardTheme =>
       _pick(uz: 'TAXTA MAVZUSI', ru: 'ТЕМА ДОСКИ', en: 'BOARD THEME');
+  String get pieceSet =>
+      _pick(uz: 'DONALAR USLUBI', ru: 'СТИЛЬ ФИГУР', en: 'PIECE STYLE');
+  String get pixelPieces => _pick(uz: 'Piksel', ru: 'Пиксель', en: 'Pixel');
   String get classicTheme =>
       _pick(uz: 'Klassik', ru: 'Классика', en: 'Classic');
   String get woodTheme => _pick(uz: 'Yog‘och', ru: 'Дерево', en: 'Wood');
