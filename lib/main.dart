@@ -251,6 +251,12 @@ Stream<LicenseEntry> _pieceSetLicenses() async* {
   final String apache = await rootBundle.loadString(
     'assets/pieces/APACHE_LICENSE.txt',
   );
+  final String bsd = await rootBundle.loadString(
+    'assets/pieces/BSD_LICENSE.txt',
+  );
+  yield LicenseEntryWithLineBreaks(<String>[
+    'Standard chess pieces (Colin M.L. Burnett)',
+  ], bsd);
   yield LicenseEntryWithLineBreaks(<String>[
     'Fantasy, Spatial, Celtic chess pieces',
   ], mit);

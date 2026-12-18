@@ -6,6 +6,7 @@ PNG files. Their authors and licenses, as listed in lichess's COPYING.md:
 
 | Folder | Set | Author | License |
 | --- | --- | --- | --- |
+| cburnett | Standard (the lichess default look) | Colin M.L. Burnett (en.wikipedia.org/wiki/User:Cburnett) | BSD 3-Clause (see below) |
 | chessnut | Chessnut | Alexis Luengas (github.com/LexLuengas/chessnut-pieces) | Apache License 2.0 |
 | fantasy | Fantasy | Maurizio Monge (github.com/maurimo/chess-art) | MIT |
 | spatial | Spatial | Maurizio Monge (github.com/maurimo/chess-art) | MIT |
@@ -14,7 +15,30 @@ PNG files. Their authors and licenses, as listed in lichess's COPYING.md:
 
 Changes: the SVG files were converted to PNG; nothing else was changed.
 
+The Standard set (cburnett folder) is the exception: its source is the
+original Wikimedia Commons files (File:Chess_klt45.svg and the rest of that
+series), which their author released under a choice of GFDL, BSD or GPL. This
+app uses them under the BSD license below. The SVG drawings were taken from
+github.com/chessire-cat/pieces, which copies those Commons files unchanged
+under the same BSD license, and converted to 512 px PNG files.
+
 The "Classic" set is the app's own artwork, drawn in code.
+
+## BSD 3-Clause License (Standard)
+
+Copyright (c) Cburnett <https://en.wikipedia.org/wiki/User:Cburnett>
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## MIT License (Fantasy, Spatial, Celtic)
 

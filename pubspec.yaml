@@ -36,6 +36,7 @@ flutter:
     - assets/sounds/
     # Piece sets and their licenses: assets/pieces/LICENSES.md.
     - assets/pieces/
+    - assets/pieces/cburnett/
     - assets/pieces/chessnut/
     - assets/pieces/fantasy/
     - assets/pieces/spatial/
