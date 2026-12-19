@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../chess/move_quality.dart';
 import '../chess/piece.dart';
@@ -1331,6 +1332,19 @@ class MiniChessBoard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final String? folder = AppSettingsScope.maybeOf(context)?.pieceSet.folder;
+    final PieceSetImages? images = folder == null || !showPieces
+        ? null
+        : PieceSetImages.of(folder);
+    Widget paint() => CustomPaint(
+      painter: _MiniBoardPainter(
+        theme: boardTheme,
+        showPieces: showPieces,
+        board: board,
+        images: images,
+        imagesReady: images?.ready ?? false,
+      ),
+    );
     return Container(
       width: size,
       height: size,
@@ -1338,15 +1352,57 @@ class MiniChessBoard extends StatelessWidget {
         border: Border.all(color: p.strongBorder, width: 1),
       ),
       child: RepaintBoundary(
-        child: CustomPaint(
-          painter: _MiniBoardPainter(
-            theme: boardTheme,
-            showPieces: showPieces,
-            board: board,
-          ),
-        ),
+        child: images == null || images.ready
+            ? paint()
+            : ListenableBuilder(listenable: images, builder: (_, _) => paint()),
       ),
     );
+  }
+}
+
+/// The twelve pictures of a piece set, decoded once and shared, so a painter
+/// such as the mini board can draw them without a widget for each piece.
+class PieceSetImages extends ChangeNotifier {
+  PieceSetImages._(this.folder) {
+    _load();
+  }
+
+  static final Map<String, PieceSetImages> _sets = <String, PieceSetImages>{};
+
+  /// The shared pictures of the set in assets/pieces/[folder]; loading
+  /// starts on the first call.
+  static PieceSetImages of(String folder) =>
+      _sets.putIfAbsent(folder, () => PieceSetImages._(folder));
+
+  /// Forgets every loaded set, so tests can load one again.
+  @visibleForTesting
+  static void clearCache() => _sets.clear();
+
+  final String folder;
+  final Map<String, ui.Image> _images = <String, ui.Image>{};
+
+  bool get ready => _images.length == 12;
+
+  ui.Image? image(ChessPieceType type, PieceSide side) =>
+      _images[pieceAsset(folder, type, side)];
+
+  Future<void> _load() async {
+    try {
+      for (final ChessPieceType type in ChessPieceType.values) {
+        for (final PieceSide side in PieceSide.values) {
+          final String path = pieceAsset(folder, type, side);
+          final ByteData data = await rootBundle.load(path);
+          final ui.Codec codec = await ui.instantiateImageCodec(
+            data.buffer.asUint8List(),
+            targetWidth: 128,
+          );
+          _images[path] = (await codec.getNextFrame()).image;
+        }
+      }
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Piece pictures for $folder unavailable: $e');
+    }
   }
 }
 
@@ -1355,11 +1411,17 @@ class _MiniBoardPainter extends CustomPainter {
     required this.theme,
     required this.showPieces,
     this.board,
+    this.images,
+    this.imagesReady = false,
   });
 
   final BoardThemeType theme;
   final bool showPieces;
   final List<BoardPiece?>? board;
+
+  /// The chosen set's pictures; null draws the classic pieces in code.
+  final PieceSetImages? images;
+  final bool imagesReady;
 
   static final List<BoardPiece?> _start = defaultStartingBoard();
 
@@ -1375,7 +1437,19 @@ class _MiniBoardPainter extends CustomPainter {
       final Rect sq = Rect.fromLTWH(c * cell, r * cell, cell + 0.4, cell + 0.4);
       canvas.drawRect(sq, paint);
       final BoardPiece? piece = showPieces ? (board ?? _start)[i] : null;
-      if (piece != null) {
+      if (piece != null && images != null) {
+        // Until the pictures are decoded the square stays empty, rather
+        // than flashing the other set.
+        final ui.Image? img = images!.image(piece.type, piece.side);
+        if (img != null) {
+          canvas.drawImageRect(
+            img,
+            Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+            Rect.fromLTWH(c * cell, r * cell, cell, cell),
+            Paint()..filterQuality = FilterQuality.medium,
+          );
+        }
+      } else if (piece != null) {
         canvas.save();
         canvas.translate(sq.left, sq.top);
         ChessPieceArt.paint(
@@ -1394,6 +1468,8 @@ class _MiniBoardPainter extends CustomPainter {
   bool shouldRepaint(covariant _MiniBoardPainter old) =>
       old.theme != theme ||
       old.showPieces != showPieces ||
+      old.images != images ||
+      old.imagesReady != imagesReady ||
       !identical(old.board, board);
 }
 

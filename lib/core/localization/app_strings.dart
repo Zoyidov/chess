@@ -1159,6 +1159,8 @@ class AppStrings {
   String get sideWhite => _pick(uz: 'Oq', ru: 'Белые', en: 'White');
   String get sideBlack => _pick(uz: 'Qora', ru: 'Чёрные', en: 'Black');
   String get sideRandom => _pick(uz: 'Tasodifiy', ru: 'Случайно', en: 'Random');
+  String get standardPieces =>
+      _pick(uz: 'Standart', ru: 'Стандарт', en: 'Standard');
   String get classicTheme =>
       _pick(uz: 'Klassik', ru: 'Классика', en: 'Classic');
   String get woodTheme => _pick(uz: 'Yog‘och', ru: 'Дерево', en: 'Wood');

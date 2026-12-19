@@ -69,7 +69,9 @@ enum BoardThemeType {
 
 /// How the pieces look. [classic] is drawn in code; the others are pictures
 /// in assets/pieces (authors and licenses in assets/pieces/LICENSES.md).
+/// [standard] is the default: Colin M.L. Burnett's set, as on lichess.
 enum PieceSetType {
+  standard('cburnett'),
   classic(null),
   chessnut('chessnut'),
   fantasy('fantasy'),
@@ -94,7 +96,7 @@ class AppSettingsController extends ChangeNotifier {
   AppLocale _locale = AppLocale.uz;
   ThemeMode _themeMode = ThemeMode.light;
   BoardThemeType _boardTheme = BoardThemeType.classic;
-  PieceSetType _pieceSet = PieceSetType.classic;
+  PieceSetType _pieceSet = PieceSetType.standard;
   double _pieceScale = 1.0;
   SideChoice _sideChoice = SideChoice.white;
   ExperienceLevel _experienceLevel = ExperienceLevel.intermediate;
@@ -125,6 +127,9 @@ class AppSettingsController extends ChangeNotifier {
   bool get isDarkMode => _themeMode == ThemeMode.dark;
   BoardThemeType get boardTheme => _boardTheme;
   PieceSetType get pieceSet => _pieceSet;
+
+  /// Saved with the piece set; settings without it predate [PieceSetType.standard].
+  static const int pieceSetVersion = 2;
 
   /// Size of the pieces on the board, from [minPieceScale] to [maxPieceScale].
   double get pieceScale => _pieceScale;
@@ -358,6 +363,12 @@ class AppSettingsController extends ChangeNotifier {
     _themeMode = _enum(ThemeMode.values, m['themeMode'], _themeMode);
     _boardTheme = _enum(BoardThemeType.values, m['boardTheme'], _boardTheme);
     _pieceSet = _enum(PieceSetType.values, m['pieceSet'], _pieceSet);
+    // Settings saved before the standard set came always say "classic",
+    // chosen or not, so those players get the new default once.
+    if (m['pieceSetVersion'] != pieceSetVersion &&
+        _pieceSet == PieceSetType.classic) {
+      _pieceSet = PieceSetType.standard;
+    }
     final Object? scale = m['pieceScale'];
     if (scale is num) {
       _pieceScale = scale.toDouble().clamp(minPieceScale, maxPieceScale);
@@ -417,6 +428,7 @@ class AppSettingsController extends ChangeNotifier {
         'themeMode': _themeMode.name,
         'boardTheme': _boardTheme.name,
         'pieceSet': _pieceSet.name,
+        'pieceSetVersion': pieceSetVersion,
         'pieceScale': _pieceScale,
         'sideChoice': _sideChoice.name,
         'experience': _experienceLevel.name,

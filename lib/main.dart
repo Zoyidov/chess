@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/widgets/chess_artwork.dart';
 import 'core/app_runtime.dart';
 import 'core/feedback/game_feedback.dart';
 import 'core/notifications/push_notifications.dart';
@@ -43,6 +44,9 @@ Future<void> main() async {
   } catch (e) {
     debugPrint('Settings storage unavailable: $e');
   }
+  // Decode the chosen piece set early, for the small boards on the home page.
+  final String? pieceFolder = settings.pieceSet.folder;
+  if (pieceFolder != null) PieceSetImages.of(pieceFolder);
 
   OnlineService online = OfflineOnlineService();
   bool firebaseReady = false;
@@ -251,6 +255,12 @@ Stream<LicenseEntry> _pieceSetLicenses() async* {
   final String apache = await rootBundle.loadString(
     'assets/pieces/APACHE_LICENSE.txt',
   );
+  final String bsd = await rootBundle.loadString(
+    'assets/pieces/BSD_LICENSE.txt',
+  );
+  yield LicenseEntryWithLineBreaks(<String>[
+    'Standard chess pieces (Colin M.L. Burnett)',
+  ], bsd);
   yield LicenseEntryWithLineBreaks(<String>[
     'Fantasy, Spatial, Celtic chess pieces',
   ], mit);

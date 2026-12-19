@@ -185,6 +185,7 @@ class PieceSetPickerState extends State<PieceSetPicker> {
   bool _open = false;
 
   String _label(BuildContext context, PieceSetType set) => switch (set) {
+    PieceSetType.standard => context.strings.standardPieces,
     PieceSetType.classic => context.strings.classicTheme,
     PieceSetType.chessnut => 'Chessnut',
     PieceSetType.fantasy => 'Fantasy',

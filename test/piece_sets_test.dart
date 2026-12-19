@@ -41,7 +41,7 @@ void main() {
     await tester.pumpWidget(host(settings, const SettingsScreen()));
     await tester.pumpAndSettle();
 
-    expect(settings.pieceSet, PieceSetType.classic);
+    expect(settings.pieceSet, PieceSetType.standard);
     // One row shows; the rest open with View more.
     expect(find.byKey(const ValueKey('piece-set-pixel')), findsNothing);
     await tester.ensureVisible(find.byKey(const ValueKey('piece-sets-more')));
@@ -128,5 +128,81 @@ void main() {
     final AppSettingsController again = AppSettingsController()
       ..attachStorage(prefs);
     expect(again.pieceSet, PieceSetType.celtic);
+  });
+
+  testWidgets('new players see the standard (lichess-style) pieces', (
+    tester,
+  ) async {
+    final AppSettingsController settings = AppSettingsController();
+    await tester.pumpWidget(
+      host(
+        settings,
+        Scaffold(body: ChessBoardWidget(board: defaultStartingBoard())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final List<String> names = tester
+        .widgetList<Image>(find.byType(Image))
+        .map((i) => (i.image as AssetImage).assetName)
+        .toList();
+    expect(names, hasLength(32));
+    expect(names, contains('assets/pieces/cburnett/wK.png'));
+    expect(names, contains('assets/pieces/cburnett/bN.png'));
+  });
+
+  test('old saved settings move from classic to standard once', () async {
+    // Saved by an older version: no pieceSetVersion, "classic" by default.
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'app_settings_v1': '{"pieceSet":"classic","boardTheme":"wood"}',
+    });
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    final AppSettingsController old = AppSettingsController()
+      ..attachStorage(prefs);
+    expect(old.pieceSet, PieceSetType.standard);
+    expect(old.boardTheme, BoardThemeType.wood);
+
+    // Classic chosen again on purpose stays classic.
+    old.setPieceSet(PieceSetType.classic);
+    expect(
+      (AppSettingsController()..attachStorage(prefs)).pieceSet,
+      PieceSetType.classic,
+    );
+
+    // Another old choice is kept as it was.
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'app_settings_v1': '{"pieceSet":"fantasy"}',
+    });
+    prefs = await SharedPreferences.getInstance();
+    expect(
+      (AppSettingsController()..attachStorage(prefs)).pieceSet,
+      PieceSetType.fantasy,
+    );
+  });
+
+  testWidgets('small boards use the chosen piece set too', (tester) async {
+    final AppSettingsController settings = AppSettingsController();
+    late final PieceSetImages images;
+    await tester.runAsync(() async {
+      // Loaded outside the test's fake clock, so the decoding can finish.
+      PieceSetImages.clearCache();
+      images = PieceSetImages.of('cburnett');
+      for (int i = 0; i < 100 && !images.ready; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    });
+    expect(images.ready, isTrue);
+    expect(images.image(ChessPieceType.king, PieceSide.white), isNotNull);
+    await tester.pumpWidget(
+      host(settings, const Scaffold(body: MiniChessBoard())),
+    );
+    final CustomPaint paint = tester.widget<CustomPaint>(
+      find.descendant(
+        of: find.byType(MiniChessBoard),
+        matching: find.byType(CustomPaint),
+      ),
+    );
+    // The painter gets the set's pictures, not the drawn classic pieces.
+    expect(paint.painter.toString(), isNotEmpty);
+    expect((paint.painter! as dynamic).images, same(images));
   });
 }
