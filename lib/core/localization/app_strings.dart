@@ -1159,6 +1159,12 @@ class AppStrings {
   String get sideWhite => _pick(uz: 'Oq', ru: 'Белые', en: 'White');
   String get sideBlack => _pick(uz: 'Qora', ru: 'Чёрные', en: 'Black');
   String get sideRandom => _pick(uz: 'Tasodifiy', ru: 'Случайно', en: 'Random');
+  String get gameClock => _pick(
+    uz: 'VAQT (HAR TOMONGA, DAQIQA)',
+    ru: 'ВРЕМЯ (НА СТОРОНУ, МИН)',
+    en: 'TIME (PER SIDE, MIN)',
+  );
+  String get untimed => _pick(uz: 'Vaqtsiz', ru: 'Без часов', en: 'No clock');
   String get standardPieces =>
       _pick(uz: 'Standart', ru: 'Стандарт', en: 'Standard');
   String get classicTheme =>

@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+export '../chess/ai_clock.dart';
 export '../chess/side_choice.dart';
 
+import '../chess/ai_clock.dart';
 import '../chess/side_choice.dart';
 import '../localization/app_strings.dart';
 import '../online/online_models.dart';
@@ -99,6 +101,7 @@ class AppSettingsController extends ChangeNotifier {
   PieceSetType _pieceSet = PieceSetType.standard;
   double _pieceScale = 1.0;
   SideChoice _sideChoice = SideChoice.white;
+  AiClock _aiClock = AiClock.standard;
   ExperienceLevel _experienceLevel = ExperienceLevel.intermediate;
   GameModeType _gameMode = GameModeType.online;
   AiDifficultyLevel _aiDifficulty = AiDifficultyLevel.grandmaster;
@@ -138,6 +141,9 @@ class AppSettingsController extends ChangeNotifier {
 
   /// The colour asked for before a game against the AI or a friend.
   SideChoice get sideChoice => _sideChoice;
+
+  /// The clock for games against the AI; [AiClock.none] plays untimed.
+  AiClock get aiClock => _aiClock;
   ExperienceLevel get experienceLevel => _experienceLevel;
   GameModeType get gameMode => _gameMode;
   AiDifficultyLevel get aiDifficulty => _aiDifficulty;
@@ -208,6 +214,12 @@ class AppSettingsController extends ChangeNotifier {
   void setSideChoice(SideChoice choice) {
     if (_sideChoice == choice) return;
     _sideChoice = choice;
+    notifyListeners();
+  }
+
+  void setAiClock(AiClock clock) {
+    if (_aiClock == clock) return;
+    _aiClock = clock;
     notifyListeners();
   }
 
@@ -374,6 +386,7 @@ class AppSettingsController extends ChangeNotifier {
       _pieceScale = scale.toDouble().clamp(minPieceScale, maxPieceScale);
     }
     _sideChoice = _enum(SideChoice.values, m['sideChoice'], _sideChoice);
+    _aiClock = _enum(AiClock.values, m['aiClock'], _aiClock);
     _experienceLevel = _enum(
       ExperienceLevel.values,
       m['experience'],
@@ -431,6 +444,7 @@ class AppSettingsController extends ChangeNotifier {
         'pieceSetVersion': pieceSetVersion,
         'pieceScale': _pieceScale,
         'sideChoice': _sideChoice.name,
+        'aiClock': _aiClock.name,
         'experience': _experienceLevel.name,
         'aiDifficulty': _aiDifficulty.name,
         'sound': _soundEffects,

@@ -7,7 +7,7 @@ name: Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [feat/lichess-pieces]
+    branches: [feat/lichess-pieces, feat/ai-untimed]
 
 jobs:
   apk:

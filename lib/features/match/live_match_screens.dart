@@ -66,13 +66,17 @@ class MatchSummary {
     required this.aiLevel,
     required this.whiteName,
     required this.blackName,
-    required this.whiteTimeLeft,
-    required this.blackTimeLeft,
+    this.whiteTimeLeft,
+    this.blackTimeLeft,
     this.humanSide,
     this.ratingChange,
     this.caption,
     this.playAgainBuilder,
+    this.clock,
   });
+
+  /// The clock the game was played with against the AI, for "Play again".
+  final AiClock? clock;
 
   final GameResult result;
   final ChessGame game;
@@ -80,8 +84,10 @@ class MatchSummary {
   final AiDifficultyLevel aiLevel;
   final String whiteName;
   final String blackName;
-  final Duration whiteTimeLeft;
-  final Duration blackTimeLeft;
+
+  /// Clock left at the end; null for a game played with no clock.
+  final Duration? whiteTimeLeft;
+  final Duration? blackTimeLeft;
 
   /// The side of the player on this device (vs AI or online).
   final PieceSide? humanSide;
@@ -106,7 +112,12 @@ class LiveMatchScreen extends StatefulWidget {
     this.controller,
     this.moveQuality,
     this.humanSide,
+    this.clock,
   });
+
+  /// The clock for a game against the AI; defaults to the one chosen in
+  /// settings. Games between two people on this device keep 10 minutes.
+  final AiClock? clock;
 
   /// The colour the player takes against the AI; defaults to the choice in
   /// settings, drawn anew for a random one.
@@ -137,6 +148,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
   bool _ownsController = false;
   bool _resultShown = false;
 
+  /// The AI game's clock, when this screen chose it.
+  AiClock? _clock;
+
   MatchController get c => _controller!;
 
   @override
@@ -158,7 +172,13 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
           GameModeType.friend,
         _ => GameModeType.ai,
       };
+      final AiClock clock = mode == GameModeType.ai
+          ? widget.clock ?? settings.aiClock
+          : AiClock.standard;
+      if (mode == GameModeType.ai) _clock = clock;
       _controller = MatchController(
+        timeControl: clock.base,
+        increment: clock.increment,
         mode: mode,
         aiLevel: widget.aiLevel ?? settings.aiDifficulty,
         humanSide: mode == GameModeType.ai
@@ -183,7 +203,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
 
   void _onClock() {
     // Against the AI only the player's own clock matters.
-    if (!c.isOver && c.isHumanTurn) {
+    if (!c.untimed && !c.isOver && c.isHumanTurn) {
       _feedback.onClock(c.turn, c.timeLeft(c.turn));
     }
   }
@@ -294,9 +314,10 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
     aiLevel: c.aiLevel,
     whiteName: _name(PieceSide.white),
     blackName: _name(PieceSide.black),
-    whiteTimeLeft: c.timeLeft(PieceSide.white),
-    blackTimeLeft: c.timeLeft(PieceSide.black),
+    whiteTimeLeft: c.untimed ? null : c.timeLeft(PieceSide.white),
+    blackTimeLeft: c.untimed ? null : c.timeLeft(PieceSide.black),
     humanSide: c.vsAi ? c.humanSide : null,
+    clock: _clock,
   );
 
   bool _opened = false;
@@ -420,9 +441,10 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
         name: _name(side),
         elo: _subtitle(side),
         initials: _initials(side),
-        clock: formatClock(c.timeLeft(side)),
+        clock: c.untimed ? null : formatClock(c.timeLeft(side)),
         clockInverted: !c.isOver && c.turn == side,
-        low: !c.isOver && c.timeLeft(side) <= GameFeedback.lowTime,
+        low:
+            !c.untimed && !c.isOver && c.timeLeft(side) <= GameFeedback.lowTime,
         activeDot: !c.isOver && c.turn == side,
       ),
     );
@@ -647,7 +669,9 @@ class PlayerClockBar extends StatelessWidget {
   final String name;
   final String elo;
   final String initials;
-  final String clock;
+
+  /// Time shown; null hides the clock (a game with no clock).
+  final String? clock;
   final bool clockInverted;
   final bool activeDot;
 
@@ -688,29 +712,31 @@ class PlayerClockBar extends StatelessWidget {
             ],
           ),
         ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-          decoration: BoxDecoration(
-            color: clockInverted
-                ? (low ? p.negative : p.invertedFill)
-                : p.surface,
-            border: Border.all(
-              color: low ? p.negative : p.strongBorder,
-              width: 1,
-            ),
-          ),
-          child: Text(
-            clock,
-            style: AppTypography.body(
-              size: 15,
-              weight: 700,
-              tabular: true,
+        if (clock != null)
+          Container(
+            key: const ValueKey('player-clock'),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            decoration: BoxDecoration(
               color: clockInverted
-                  ? (low ? AppColors.pureWhite : p.invertedText)
-                  : (low ? p.negative : p.textPrimary),
+                  ? (low ? p.negative : p.invertedFill)
+                  : p.surface,
+              border: Border.all(
+                color: low ? p.negative : p.strongBorder,
+                width: 1,
+              ),
+            ),
+            child: Text(
+              clock!,
+              style: AppTypography.body(
+                size: 15,
+                weight: 700,
+                tabular: true,
+                color: clockInverted
+                    ? (low ? AppColors.pureWhite : p.invertedText)
+                    : (low ? p.negative : p.textPrimary),
+              ),
             ),
           ),
-        ),
         const SizedBox(width: 10),
         Container(
           width: 8,
@@ -1580,11 +1606,13 @@ class MatchFinishedScreen extends StatelessWidget {
                             right:
                                 '${count(PieceSide.black, (m) => m.san.contains('+') || m.san.contains('#'))}',
                           ),
-                          _SummaryRow(
-                            left: formatClock(sum.whiteTimeLeft),
-                            label: s.timeLeftLabel,
-                            right: formatClock(sum.blackTimeLeft),
-                          ),
+                          if (sum.whiteTimeLeft != null &&
+                              sum.blackTimeLeft != null)
+                            _SummaryRow(
+                              left: formatClock(sum.whiteTimeLeft!),
+                              label: s.timeLeftLabel,
+                              right: formatClock(sum.blackTimeLeft!),
+                            ),
                         ],
                       ),
                     ),
@@ -1629,6 +1657,7 @@ class MatchFinishedScreen extends StatelessWidget {
                                 LiveMatchScreen(
                                   mode: sum.mode,
                                   aiLevel: sum.aiLevel,
+                                  clock: sum.clock,
                                 ),
                           ),
                         );

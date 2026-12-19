@@ -423,6 +423,8 @@ class AiDifficultyScreen extends StatelessWidget {
                     const SizedBox(height: 12),
                     const SideChoicePicker(),
                     const SizedBox(height: 12),
+                    _AiClockPicker(settings: settings),
+                    const SizedBox(height: 12),
                     _AiOpeningPicker(settings: settings),
                     const SizedBox(height: 12),
                     BrutalistButton(
@@ -436,6 +438,7 @@ class AiDifficultyScreen extends StatelessWidget {
                               mode: GameModeType.ai,
                               aiLevel: settings.aiDifficulty,
                               humanSide: settings.sideChoice.resolve(),
+                              clock: settings.aiClock,
                             ),
                           ),
                         );
@@ -448,6 +451,80 @@ class AiDifficultyScreen extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Time per side against the AI, or no clock at all.
+class _AiClockPicker extends StatelessWidget {
+  const _AiClockPicker({required this.settings});
+
+  final AppSettingsController settings;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final s = context.strings;
+
+    Widget option(AiClock clock) {
+      final bool selected = settings.aiClock == clock;
+      return Expanded(
+        flex: clock.untimed ? 2 : 1,
+        child: Padding(
+          padding: EdgeInsets.only(left: clock.index == 0 ? 0 : 6),
+          child: BrutalistCard(
+            key: ValueKey<String>('ai-clock-${clock.name}'),
+            inverted: selected,
+            strongBorder: selected,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+            onTap: () => settings.setAiClock(clock),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (clock.untimed) ...[
+                  Icon(
+                    Icons.all_inclusive,
+                    size: 15,
+                    color: selected ? p.heroTextPrimary : p.textPrimary,
+                  ),
+                  const SizedBox(width: 4),
+                ],
+                Flexible(
+                  child: Text(
+                    clock.untimed ? s.untimed : clock.shortLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.body(
+                      size: 12.5,
+                      weight: 700,
+                      tabular: true,
+                      color: selected ? p.heroTextPrimary : p.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      key: const ValueKey('ai-clock-picker'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          s.gameClock,
+          style: AppTypography.body(
+            size: 10,
+            weight: 700,
+            letterSpacing: 0.9,
+            color: p.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(children: [for (final AiClock c in AiClock.values) option(c)]),
+      ],
     );
   }
 }
