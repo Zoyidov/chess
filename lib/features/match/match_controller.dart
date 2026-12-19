@@ -33,10 +33,7 @@ class MatchController extends ChangeNotifier {
     this.opening,
   }) : _game = ChessGame(fen: fen) {
     _flipped = vsAi && humanSide == PieceSide.black;
-    _remaining = <PieceSide, Duration>{
-      PieceSide.white: timeControl,
-      PieceSide.black: timeControl,
-    };
+    _remaining = _freshClocks();
     _scheduleAi();
   }
 
@@ -45,8 +42,19 @@ class MatchController extends ChangeNotifier {
 
   /// The side the human plays against the AI (ignored in local games).
   final PieceSide humanSide;
-  final Duration timeControl;
+
+  /// Starting time per side; null plays the game with no clock, so
+  /// nobody can lose on time.
+  final Duration? timeControl;
   final Duration increment;
+
+  /// The game has no clock.
+  bool get untimed => timeControl == null;
+
+  Map<PieceSide, Duration> _freshClocks() => <PieceSide, Duration>{
+    PieceSide.white: timeControl ?? Duration.zero,
+    PieceSide.black: timeControl ?? Duration.zero,
+  };
 
   /// Delay before the AI starts thinking, so its move doesn't land
   /// in the same frame as the player's.
@@ -114,7 +122,8 @@ class MatchController extends ChangeNotifier {
 
   bool get clockRunning => _ticker != null;
 
-  /// Remaining time for [side], including the running turn.
+  /// Remaining time for [side], including the running turn. Untimed games
+  /// have no clock; check [untimed] before showing this.
   Duration timeLeft(PieceSide side) {
     final Duration base = _remaining[side]!;
     if (side == turn && _turnWatch.isRunning) {
@@ -310,10 +319,7 @@ class MatchController extends ChangeNotifier {
       ..stop()
       ..reset();
     _game = ChessGame(fen: _game.startFen);
-    _remaining = <PieceSide, Duration>{
-      PieceSide.white: timeControl,
-      PieceSide.black: timeControl,
-    };
+    _remaining = _freshClocks();
     _clearSelection();
     notifyListeners();
     _scheduleAi();
@@ -360,6 +366,7 @@ class MatchController extends ChangeNotifier {
   // ---------------------------------------------------------------- clocks
 
   void _startTurnClock() {
+    if (untimed) return;
     _turnWatch
       ..reset()
       ..start();
@@ -387,7 +394,7 @@ class MatchController extends ChangeNotifier {
   }
 
   void _tick() {
-    if (_disposed || isOver) {
+    if (_disposed || isOver || untimed) {
       _stopTicker();
       return;
     }
@@ -407,6 +414,7 @@ class MatchController extends ChangeNotifier {
   /// Test hook: advances the side to move's clock as if [d] had passed.
   @visibleForTesting
   void debugSpendTime(Duration d) {
+    if (untimed) return;
     _remaining[turn] = _remaining[turn]! - d;
     _tick();
   }
