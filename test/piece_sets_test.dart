@@ -178,4 +178,31 @@ void main() {
       PieceSetType.fantasy,
     );
   });
+
+  testWidgets('small boards use the chosen piece set too', (tester) async {
+    final AppSettingsController settings = AppSettingsController();
+    late final PieceSetImages images;
+    await tester.runAsync(() async {
+      // Loaded outside the test's fake clock, so the decoding can finish.
+      PieceSetImages.clearCache();
+      images = PieceSetImages.of('cburnett');
+      for (int i = 0; i < 100 && !images.ready; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    });
+    expect(images.ready, isTrue);
+    expect(images.image(ChessPieceType.king, PieceSide.white), isNotNull);
+    await tester.pumpWidget(
+      host(settings, const Scaffold(body: MiniChessBoard())),
+    );
+    final CustomPaint paint = tester.widget<CustomPaint>(
+      find.descendant(
+        of: find.byType(MiniChessBoard),
+        matching: find.byType(CustomPaint),
+      ),
+    );
+    // The painter gets the set's pictures, not the drawn classic pieces.
+    expect(paint.painter.toString(), isNotEmpty);
+    expect((paint.painter! as dynamic).images, same(images));
+  });
 }
